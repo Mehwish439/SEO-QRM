@@ -1,4 +1,4 @@
-"""Competitor intelligence: per-service competitor analysis, keyword / SERP comparison, gaps and evidence-based recommendations.
+"""Competitor intelligence: per-service competitor analysis, keyword / SERP comparison and gaps (evidence for AI Recommendations).
 
 Everything here is read from stored evidence and nothing is invented:
 - competitors and their per-service relationships come from discovery (each verified on its own website);
@@ -252,113 +252,31 @@ def gaps(db: Session, site: Site, comps: list[Competitor], cmp: dict, services: 
     return out
 
 
-# ============================================================================ recommendations
-PRIORITY_SCORE = {"high": 75, "medium": 50, "low": 25}
+# ============================================================================ expansion opportunities (facts, not recommendations)
+AI_NOTE = ("Competitor intelligence does not write recommendations from templates. Its gaps and comparisons are evidence for AI "
+           "Recommendations, where the configured AI model analyses them with your pages and Search Console data.")
 
 
-def _priority(g: list[dict]) -> str:
-    best = min((x.get("rank") or 99) for x in g)
-    if any(x["type"] == "keyword" for x in g) and (len({x["competitor"]["domain"] for x in g}) >= 2 or best <= 3):
-        return "high"
-    if any(x["type"] in ("keyword", "position", "missing_page") for x in g):
-        return "medium"
-    return "low"
-
-
-def recommendations(gap_list: list[dict], services: list[dict], market_label: str | None) -> tuple[list[dict], list[dict], dict]:
-    """Group gaps into recommendations (one per service + keyword or topic), only for verified services. Gaps about topics that are
-    not a verified service become business expansion opportunities; site-wide gaps become one recommendation each."""
-    groups: dict[tuple, list[dict]] = defaultdict(list)
-    expansion: dict[str, dict] = {}
+def expansion(gap_list: list[dict], services: list[dict]) -> tuple[list[dict], dict]:
+    """Topics a competitor covers that are not one of your verified services (a fact for you to judge), and counts."""
+    found: dict[str, dict] = {}
     skipped_unverified = 0
     for g in gap_list:
-        if g.get("site_wide"):
-            groups[("site", g["id"])].append(g)
-        elif g["service_verified"]:
-            groups[(g["service"], g.get("keyword") or g.get("topic") or "", g["type"] if g["type"] == "missing_section" else "")].append(g)
-        elif g["type"] == "missing_page" and not g.get("keyword"):
+        if g.get("site_wide") or g["service_verified"]:
+            continue
+        if g["type"] == "missing_page" and not g.get("keyword"):
             key = " ".join(sorted(service_detect.key(g.get("topic") or ""))) or (g.get("topic") or "")
-            e = expansion.setdefault(key, {"id": _gid("exp", key), "topic": g.get("topic"), "competitors": [], "pages": [], "data_kind": "measured",
-                                           "note": "A competitor offers or covers this and it is not one of your verified services. Add it to the "
-                                                   "Business Profile only if you offer it; no recommendation is made until then."})
+            e = found.setdefault(key, {"id": _gid("exp", key), "topic": g.get("topic"), "competitors": [], "pages": [], "data_kind": "measured",
+                                       "note": "A competitor offers or covers this and it is not one of your verified services. Add it to the "
+                                               "Business Profile only if you offer it."})
             if g["competitor"]["name"] not in e["competitors"]:
                 e["competitors"].append(g["competitor"]["name"])
             if g.get("competitor_url") and len(e["pages"]) < 3:
                 e["pages"].append(g["competitor_url"])
         else:
             skipped_unverified += 1
-    for g in gap_list:
-        g["rank"] = next((int(m.group(1)) for m in [re.search(r"#(\d+)", g.get("difference") or "")] if m), None)
-    recs = []
-    for key, g in groups.items():
-        first = g[0]
-        comps = list(dict.fromkeys(x["competitor"]["name"] for x in g if x["competitor"]["name"]))
-        prio = _priority(g)
-        your = next((x["your_page"] for x in g if x.get("your_page")), None)
-        kw = first.get("keyword")
-        topic = kw or first.get("topic") or ""
-        kinds = sorted({x["data_kind"] for x in g})
-        heads = list(dict.fromkeys(h for x in g for h in x.get("missing_headings") or []))[:8]
-        if first["type"] in ("keyword", "position"):
-            title = f"{'Improve' if your else 'Create'} a page for “{kw}”" + (f" ({first['service']})" if first.get("service") else "")
-            changes = ([f"Cover what the ranking competitor pages cover: {', '.join(x['competitor_url'] for x in g if x.get('competitor_url'))[:400]}"]
-                       + [f"Make the service and the location ({market_label or 'your market'}) explicit in the H1 and opening paragraph."])
-            title_meta = f"Include “{kw}” naturally in the title tag and meta description of {your or 'the new page'}."
-            effort, difficulty = ("medium", "moderate") if your else ("high", "hard")
-            measure = f"Re-run competitor discovery and compare the next search observation for “{kw}”; check Search Console impressions for the query."
-        elif first["type"] == "missing_section":
-            title = f"Add the missing sections to {your}" if your else f"Cover “{topic}”"
-            changes = [f"Add a section: {h}" for h in heads] or [first.get("action") or ""]
-            title_meta = "Keep the title and meta description; update them only if the new sections change the page's focus."
-            effort, difficulty = "medium", "moderate"
-            measure = "Recrawl your website: the gap report should no longer list these sub-topics; then watch the page's Search Console queries."
-        elif first["type"] == "missing_page":
-            title = f"Create a page about “{topic}”" + (f" ({first['service']})" if first.get("service") else "")
-            changes = [first.get("action") or "Create a new page", "Link to it from the service page and the menu."]
-            title_meta = f"Write a title and meta description that name “{topic}” and your market."
-            effort, difficulty = "high", "moderate"
-            measure = "Recrawl both websites: the gap should disappear; then track the new page in Search Console."
-        else:
-            title = first.get("action") or first.get("topic") or "Close a competitor gap"
-            changes = [first.get("action") or ""]
-            title_meta = "No title or meta change needed."
-            effort, difficulty = "low", "easy"
-            measure = "Recrawl your website and confirm the structured data is detected."
-        rid = "ci:" + _gid(*[str(k) for k in key])
-        recs.append({
-            "id": rid, "title": title[:200], "service": first.get("service"), "keyword": kw, "location": first.get("location") or market_label,
-            "your_url": your, "competitor": ", ".join(comps[:4]) or None, "competitor_url": next((x["competitor_url"] for x in g if x.get("competitor_url")), None),
-            "difference": first.get("difference"), "evidence": list(dict.fromkeys(e for x in g for e in x.get("evidence") or []))[:8],
-            "why": first.get("why"), "action": first.get("action"), "content_changes": [c for c in changes if c], "title_meta": title_meta,
-            "priority": prio, "impact": {"value": prio, "data_kind": "estimated", "note": "Estimate from the evidence, not a ranking or traffic forecast."},
-            "confidence": "high" if len(comps) >= 2 or "measured" in kinds else "medium", "difficulty": difficulty, "effort": effort, "measurement": measure,
-            "data_kinds": kinds, "gap_ids": [x["id"] for x in g], "competitors_count": len(comps),
-        })
-    recs.sort(key=lambda r: (-PRIORITY_SCORE[r["priority"]], -r["competitors_count"], r["title"]))
     meta = {"skipped_unverified_service": skipped_unverified, "verified_services": len(services)}
-    return recs, sorted(expansion.values(), key=lambda e: -len(e["competitors"])), meta
-
-
-def as_findings(recs: list[dict], site: Site) -> list[dict]:
-    """Recommendation rows (source "competitors"), keyed by a stable id so a rerun refreshes instead of duplicating."""
-    sev = {"high": "high", "medium": "medium", "low": "low"}
-    out = []
-    for r in recs:
-        out.append({
-            "rule_id": r["id"], "url": r["your_url"] or site.url, "title": r["title"], "category": "competitors", "severity": sev[r["priority"]],
-            "priority": PRIORITY_SCORE[r["priority"]], "impact": r["priority"], "difficulty": r["difficulty"] if r["difficulty"] in ("easy", "moderate", "hard") else "moderate",
-            "problem": r["difference"] or r["title"], "why": r["why"] or "", "fix": r["action"] or "", "current_situation": r["difference"],
-            "supporting_data": [{"label": "Evidence", "value": e, "source": "competitor intelligence",
-                                 "kind": "measured" if "measured" in r["data_kinds"] else "serp_observed"} for e in r["evidence"]],
-            "steps": r["content_changes"] + [r["title_meta"], "How to measure: " + r["measurement"]],
-            "expected_benefit": r["impact"]["note"], "related_keywords": [r["keyword"]] if r["keyword"] else [],
-            "related_pages": [u for u in (r["your_url"], r["competitor_url"]) if u], "confidence": r["confidence"],
-            "evidence_source": ", ".join(DATA_KINDS[k] for k in r["data_kinds"]),
-            "details": {"competitor_intel": {k: r[k] for k in ("service", "keyword", "location", "your_url", "competitor", "competitor_url", "difference",
-                                                                "evidence", "why", "action", "content_changes", "title_meta", "priority", "impact",
-                                                                "confidence", "difficulty", "effort", "measurement", "data_kinds", "gap_ids")}},
-        })
-    return out
+    return sorted(found.values(), key=lambda e: -len(e["competitors"])), meta
 
 
 # ============================================================================ freshness and the report
@@ -396,7 +314,7 @@ def report(db: Session, site: Site, include_content: bool = True) -> dict:
     ana = analysis(db, site, comps)
     content = gap_report.report(db, site) if include_content else None
     gap_list = gaps(db, site, comps, cmp, services, content if (content or {}).get("available") else None)
-    recs, expansion, meta = recommendations(gap_list, services, label)
+    expansion_list, meta = expansion(gap_list, services)
     from .settings_store import get_setting
     serp_provider = (get_setting(db, "serp") or {}).get("provider", "none")
     profiles = []
@@ -409,7 +327,8 @@ def report(db: Session, site: Site, include_content: bool = True) -> dict:
     return {
         "site": {"id": site.id, "name": site.name, "url": site.url}, "market": label,
         "services": services, "detected_not_verified": detected_only(profile),
-        "competitors": profiles, "analysis": ana, "comparison": cmp, "gaps": gap_list, "recommendations": recs, "expansion": expansion,
+        "competitors": profiles, "analysis": ana, "comparison": cmp, "gaps": gap_list, "expansion": expansion_list,
+        "recommendations_note": AI_NOTE,
         "meta": meta, "content_gaps": {"available": bool((content or {}).get("available")), "reason": (content or {}).get("reason")},
         "sources": {"search": {"provider": serp_provider, "available": serp_provider != "none"},
                     "search_console": {"available": cmp["search_console_available"]},

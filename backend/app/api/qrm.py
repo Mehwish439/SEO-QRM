@@ -49,41 +49,26 @@ class AgentRunIn(BaseModel):
 
 
 @router.post("/sites/{site_id}/agent/run")
-async def run_agent(site_id: int, body: AgentRunIn | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    """Analyse the latest completed crawl: create/refresh recommendations, detect fixes and (optionally) write an AI summary."""
-    body = body or AgentRunIn()
+def run_agent(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Refresh the crawler findings from the latest completed crawl (deterministic detection, not AI) and detect fixes.
+    AI recommendations are generated separately by ``POST /sites/{id}/ai-recommendations/run``."""
     site = get_site_for(db, user, site_id)
     crawl = latest_crawl(db, site.id)
     if crawl is None:
-        raise HTTPException(400, "Run a crawl first: the agent analyses the latest completed audit.")
+        raise HTTPException(400, "Run a crawl first: crawler findings come from the latest completed audit.")
     counts = agent.sync_recommendations(db, site.id, crawl)
     db.commit()
-    top = list(db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.status.in_(("pending", "planned", "in_progress")))
-                          .order_by(Recommendation.priority.desc(), Recommendation.id).limit(15)))
-    out: dict[str, Any] = {"crawl_id": crawl.id, "score": site_health.headline(crawl), "health": site_health.summary(crawl), "sync": counts,
-                           "summary": None, "summary_error": None, "top": rec_full(db, top[:5])}
-    if body.use_ai and top:
-        try:
-            cfg = ai_manager.resolve(db, user, "agent_summary")
-            # labelled Site Health v2 (or legacy v1) so the AI never confuses the two scores
-            from ..audit.rules import RULES
-            from ..intelligence import context as intel_context
-
-            ictx = intel_context.for_site(db, site)
-            intel = {"project": ictx.prompt_block(), "template_issues": [
-                {"issue": RULES[r].title, "pages": n, "of_pages": ictx.pages_crawled} for r, n in ictx.rule_pages.most_common(15)
-                if r in RULES and ictx.is_template_issue(r)]}
-            out["summary"] = await ai.complete(cfg, agent.summary_prompt(top, site.url, site_health.ai_context(crawl), intel))
-            out["provider"], out["model"] = cfg.get("provider"), cfg.get("model")
-        except ai.AIError as exc:
-            out["summary_error"] = str(exc)  # recommendations are still created without AI
-    return out
+    top = list(db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.source == "audit",
+                                                       Recommendation.status.in_(("pending", "planned", "in_progress")))
+                          .order_by(Recommendation.priority.desc(), Recommendation.id).limit(5)))
+    return {"crawl_id": crawl.id, "score": site_health.headline(crawl), "health": site_health.summary(crawl), "sync": counts,
+            "kind": "crawler_findings", "generated_by": "crawler rules (deterministic detection, not AI)", "top": rec_full(db, top)}
 
 
 @router.get("/sites/{site_id}/recommendations")
 def list_recommendations(site_id: int, status: str | None = None, severity: str | None = None, category: str | None = None,
-                         source: Literal["audit", "keywords", "competitors", "serp"] | None = None, q: str | None = Query(None, max_length=200),
-                         group: Literal["confirmed", "potential", "ai", "applied"] | None = None,
+                         source: Literal["audit", "keywords", "competitors", "serp", "ai"] | None = None, q: str | None = Query(None, max_length=200),
+                         group: Literal["ai_generated", "confirmed", "potential", "ai", "applied"] | None = None,
                          sort: Literal["priority", "updated", "severity"] = "priority", page: int = 1, per_page: int = 50,
                          user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
@@ -410,19 +395,22 @@ def qrm_dashboard(user: User = Depends(current_user), db: Session = Depends(get_
 # ----------------------------------------------------------------------------- growth plan
 @router.post("/sites/{site_id}/strategy")
 async def growth_plan(site_id: int, body: AgentRunIn | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    """Evidence-based growth plan: rule-based actions always, an AI-written plan when ``use_ai`` and a provider is configured."""
+    """The measured evidence, and an AI-written plan when ``use_ai`` and a provider is configured. There are no rule-based actions:
+    when AI is disabled or fails, the response says so and contains no plan."""
     body = body or AgentRunIn()
     site = get_site_for(db, user, site_id)
     ev = strategy.gather(db, site)
     db.commit()
-    acts = strategy.actions(ev)
-    out: dict[str, Any] = {"evidence": ev, "actions": acts, "plan": None, "plan_error": None, "generated_at": utcnow().isoformat(),
-                           "note": "Actions come from measured data. Estimated clicks are rough and are not forecasts of rankings, traffic or revenue."}
+    out: dict[str, Any] = {"evidence": ev, "plan": None, "plan_error": None, "ai_status": "not_requested", "generated_at": utcnow().isoformat(),
+                           "note": "The plan is written by AI from the measured evidence; check it against the evidence. Nothing is a forecast."}
     if body.use_ai:
         try:
             cfg = ai_manager.resolve(db, user, "growth_plan")
-            out["plan"] = await ai.complete(cfg, strategy.prompt(site, ev, acts))
-            out["provider"], out["model"] = cfg.get("provider"), cfg.get("model")
+            if cfg.get("provider", "none") == "none":
+                out["ai_status"], out["plan_error"] = "disabled", "No AI provider is configured; no plan was written."
+                return out
+            out["plan"] = await ai.complete(cfg, strategy.prompt(site, ev))
+            out["provider"], out["model"], out["ai_status"] = cfg.get("provider"), cfg.get("model"), "ok"
         except ai.AIError as exc:
-            out["plan_error"] = str(exc)
+            out["plan_error"], out["ai_status"] = str(exc), "failed"
     return out

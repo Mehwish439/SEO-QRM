@@ -26,16 +26,10 @@ def test_no_city_or_state_is_built_into_research_logic():
     assert not re.search(r"chicago|illinois|\bIL\b", code, re.I)
 
 
-def test_keyword_findings_name_the_projects_market():
-    from app.api.keyword_agent import keyword_findings
-    base = {"label": "acupuncture", "head": "acupuncture", "keywords": ["acupuncture"], "total_volume": None, "impressions": 40, "size": 1,
-            "main_intent": "commercial", "local": True, "matching_page": None, "priority": "High", "score": 60, "action": "Create a page"}
-    rows = {"acupuncture": {"keyword": "acupuncture", "difficulty": None}}
-    f = keyword_findings([base], rows, {"location": "Irvine", "language": "English"}, False, "Irvine, California, United States")[0]
-    assert "Irvine, California" in f["problem"] and any("Irvine, California" in s for s in f["steps"])
-    assert "chicago" not in str(f).lower()
-    other = keyword_findings([base], rows, {}, False, "Lahore, Pakistan")[0]
-    assert "Lahore, Pakistan" in other["problem"]
+def test_ai_recommendation_prompt_has_no_fixed_market_or_business():
+    from app.services import ai_recommend
+    text = ai_recommend.INSTRUCTION + ai_recommend.PRIORITY_INSTRUCTION + ai_recommend.SYSTEM
+    assert not re.search(r"chicago|illinois|irvine|lahore|quality resource|qrm", text, re.I)
 
 
 def test_clusters_ignore_the_projects_own_places_only():

@@ -11,7 +11,7 @@ from app.services import growth_plan
 from tests.test_page_report import _setup
 from tests.test_qrm import new_user
 
-SECTIONS = {"analytics", "technical", "search_console", "existing_pages", "new_pages", "content", "competitors", "internal_linking", "conversion", "roadmap", "tracking", "serp",
+SECTIONS = {"analytics", "technical", "search_console", "existing_pages", "new_pages", "content", "competitors", "internal_linking", "conversion", "roadmap", "tracking", "serp", "ai_recommendations",
             "clusters", "content_strategy", "ctr", "competitor_strategy",  # Stage 3 sections
             "trends"}  # Google Trends intelligence
 FILLER = " ".join(["Helpful explanation for business owners about websites and search."] * 30)

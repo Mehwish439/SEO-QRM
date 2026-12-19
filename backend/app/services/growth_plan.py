@@ -553,18 +553,21 @@ def serp_actions(db: Session, site: Site) -> dict:
             "note": "Added by you from SERP analyses. Based on search-provider results (not verified Google rankings); review each before applying."}
 
 
-def competitor_actions(db: Session, site: Site) -> dict:
-    """Open competitor-intelligence recommendations (saved from Competitor Intelligence; verified services only), with their evidence."""
-    recs = db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.rule_id.like("ci:%"), Recommendation.status.in_(OPEN))
+def ai_actions(db: Session, site: Site) -> dict:
+    """Open recommendations written by the configured AI model (AI Recommendations), with provider, model and the AI's reasoning."""
+    recs = db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.source == "ai", Recommendation.status.in_(OPEN))
                       .order_by(Recommendation.priority.desc(), Recommendation.id)).all()
     out = []
     for r in recs[:40]:
-        ci = (r.details or {}).get("competitor_intel") or {}
-        out.append({"id": r.id, "title": r.title, "url": (r.details or {}).get("assigned_page") or r.url, "priority": r.severity, "status": r.status,
-                    "service": ci.get("service"), "keyword": ci.get("keyword"), "competitor": ci.get("competitor"), "difference": ci.get("difference"),
-                    "action": r.fix, "measurement": ci.get("measurement"), "data_kinds": ci.get("data_kinds") or []})
-    return {"items": out, "note": "From Competitor Intelligence: competitors found for your verified services in your saved market. Search positions are "
-                                  "observations from the search provider's sample, not guaranteed Google rankings."}
+        d = r.details or {}
+        a = d.get("ai") or {}
+        out.append({"id": r.id, "title": r.title, "url": d.get("assigned_page") or r.url, "priority": r.severity, "status": r.status,
+                    "problem": r.problem, "change": r.fix, "element": a.get("element"), "priority_reason": ((d.get("prioritisation") or {}).get("reason")
+                                                                                                           or a.get("priority_reason")),
+                    "keyword": (a.get("keywords") or {}).get("primary"), "provider": d.get("provider"), "model": d.get("model"),
+                    "generated_at": d.get("generated_at")})
+    return {"items": out, "note": "Written by the configured AI model from your crawl, Search Console, keyword research, competitor and Business "
+                                  "Profile evidence. Review each one before applying; expected impact is the AI's estimate."}
 
 
 def build(db: Session, site: Site) -> dict:
@@ -669,7 +672,7 @@ def build(db: Session, site: Site) -> dict:
             "conversion": {"items": conv, "note": "No invented reviews, prices, guarantees or results: add only what is true."},
             "roadmap": road,
             "tracking": {**tracking(db, site.id), "baseline": strat["tracking"]},
-            "serp": serp_actions(db, site), "competitor_intel": competitor_actions(db, site),
+            "serp": serp_actions(db, site), "ai_recommendations": ai_actions(db, site),
         },
         "data_notes": notes + strat["overview"]["limits"],
         "strategy": {"overview": strat["overview"], "stage2": strat["stage2"], "market": strat["market"],

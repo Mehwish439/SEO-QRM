@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import csv
 import io
+import json
 from datetime import timedelta
 
 import pytest
@@ -294,7 +295,6 @@ def test_page_export_names_the_formula(client, auth, health_site):
 
 def test_ai_contexts_label_site_health_v2(health_site):
     from app.api.integrations import _audit_context
-    from app.services import agent
     with session_scope() as db:
         own, comp, legacy = (db.get(Crawl, health_site[k]) for k in ("own", "comp_crawl", "legacy"))
         ctx = _audit_context(db, own)
@@ -303,8 +303,7 @@ def test_ai_contexts_label_site_health_v2(health_site):
         assert _audit_context(db, comp)["site_score"] == comp.score  # competitor context unchanged
         lctx = _audit_context(db, legacy)
         assert lctx["site_health_v2"] is None and "Legacy v1" in lctx["legacy_v1_note"]
-        prompt = agent.summary_prompt([], "https://x.test", sh.ai_context(own))
-        assert "Site Health v2" in prompt
+        assert "Site Health v2" in json.dumps(sh.ai_context(own), default=str)
 
 
 def test_growth_plan_uses_site_health(client, auth, health_site):

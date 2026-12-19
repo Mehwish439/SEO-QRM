@@ -101,7 +101,8 @@ def _report():
 def test_summary_without_ai_is_built_from_the_data():
     s = asyncio.run(insights.generate_summary(None, _report(), None))
     assert s["by"] == "rules" and s["stats"]["total_keywords"] == 2
-    assert "2 relevant keywords" in s["executive_paragraph"] and s["recommendations"]
+    assert "2 relevant keywords" in s["executive_paragraph"]
+    assert s["recommendations"] == [] and s["ai_status"] == "disabled"  # no template recommendations without AI
     assert s["keyword_insights"]["low_ctr"] == ["ppc management services chicago"]
     assert any("Google Ads" in x for x in s["limitations"]) and any("Trends" in x for x in s["limitations"])
 
@@ -128,11 +129,12 @@ def test_ai_summary_drops_invented_numbers_and_unknown_targets():
     assert s["recommendations"][1]["priority"] == "Medium"
 
 
-def test_ai_failure_falls_back_to_rules():
+def test_ai_failure_is_shown_and_writes_no_rule_recommendations():
     async def ask(cfg, prompt):
         raise RuntimeError("down")
     s = asyncio.run(insights.generate_summary({"provider": "groq", "model": "m"}, _report(), ask))
-    assert s["by"] == "rules" and "RuntimeError" in s["note"]
+    assert s["ai_status"] == "failed" and "RuntimeError" in s["note"] and s["ai_error"] == "down"
+    assert s["recommendations"] == []  # no silent rule-based replacement
 
 
 def test_trends_is_not_scraped_and_says_why():
@@ -207,14 +209,13 @@ def test_cannibalisation_needs_search_console_evidence():
     assert gaps[0]["our_page"] == "https://a/ppc"  # the page Google shows most
 
 
-def test_rule_recommendations_mix_gap_types():
+def test_rule_summary_reports_data_but_writes_no_recommendations():
     rows = [row(f"kw{i}", gsc={"clicks": 0, "impressions": 100 + i, "position": 5.0}) for i in range(6)] + \
            [row("new page", competitor_pages={"r.com": "u"}, volume=50, action="Create New Landing Page")]
     rep = _report() | {"keywords": rows}
     rep["gaps"] = insights.gap_analysis(rows, [])
-    recs = insights.rule_summary(rep)["recommendations"]
-    assert sum("Improve title" in r["what"] for r in recs) == 3 and any(r["target"] == "new page" for r in recs)
-    assert recs[0]["target"] == "kw5"  # most impressions first
+    s = insights.rule_summary(rep)
+    assert s["recommendations"] == [] and s["weaknesses"]  # the gaps are still reported as facts
 
 
 def test_ai_summary_never_advises_ad_spend_or_invents_urls():

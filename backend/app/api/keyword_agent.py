@@ -32,9 +32,9 @@ from ..keywords import strategy as kw_strategy
 from ..models import GscRow, Issue, Job, Page, Site, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..serp import analyzer as serp
-from ..services import agent, site_profile, site_scope, trends_intel
 from ..services import competitors as comp_service
 from ..services import market as market_service
+from ..services import site_profile, site_scope, trends_intel
 from ..services.settings_store import get_private, get_setting, set_private
 from .deps import download, latest_crawl
 from .tools import Session, _gsc_metrics, current_user, get_db, get_site_for
@@ -387,113 +387,9 @@ def _priority(points: int, demand: bool) -> str:
     return "Medium" if points >= 40 else "Low"
 
 
-def keyword_findings(clusters: list[dict], rows: dict[str, dict], source: dict, ads_ok: bool, market: str = "your market") -> list[dict]:
-    """Structured recommendations for clusters with measured demand (Google Ads volume or Search Console impressions)."""
-    out = []
-    when = (source.get("retrieved_at") or "")[:10]
-    for c in clusters:
-        if c["action"].startswith("Watch") or not ((c["total_volume"] or 0) >= MIN_DEMAND or c["impressions"] >= MIN_DEMAND):
-            continue  # recommendations need measurable demand, not a single impression
-        new = c["matching_page"] is None
-        label = c["label"]
-        members = [rows[k] for k in c["keywords"] if k in rows]
-        diff = [r["difficulty"] for r in members if r["difficulty"] is not None]
-        measured = (c["total_volume"] is not None) + (c["impressions"] > 0)
-        priority = "high" if c["priority"] == "High" else "medium" if c["priority"] == "Medium" else "low"
-        data = [{"label": "Average monthly searches (cluster total)", "value": c["total_volume"] if c["total_volume"] is not None else "Not available",
-                 "source": f"Google Ads API, {source.get('location')}, {source.get('language')}, retrieved {when}" if ads_ok else "Google Ads not connected",
-                 "kind": "measured" if c["total_volume"] is not None else "unavailable"},
-                {"label": "Search Console impressions", "value": c["impressions"], "source": "Google Search Console (your site)", "kind": "measured"},
-                {"label": "Keywords in this topic", "value": c["size"], "source": "This research", "kind": "measured"},
-                {"label": "Main search intent", "value": c["main_intent"], "source": "AI label or rules", "kind": "estimate"}]
-        if diff:
-            data.append({"label": "Keyword difficulty (highest in topic)", "value": max(diff), "source": "Estimate from search-result composition, no backlink data",
-                         "kind": "estimate"})
-        if new:
-            title = f"Create a page for “{label}”" if c["main_intent"] != "informational" else f"Write an article about “{label}”"
-            situation = f"No page on your website targets “{label}”."
-            steps = [f"Create one page focused on “{c['head']}”; use it for every {c['main_intent']} keyword in this topic.",
-                     "Put the main keyword in the title tag (under 60 characters), the H1 and the URL.",
-                     "Cover the related keywords below as sections with H2 headings.",
-                     f"Add details for {market} (service area, address, local proof) where they are true." if c["local"] else "Answer the searcher's question directly near the top.",
-                     "Link to the new page from the home page and related service pages.",
-                     "Re-run keyword research in 4–8 weeks and check Search Console for impressions."]
-        else:
-            title = f"Strengthen {c['matching_page']} for “{label}”"
-            situation = f"{c['matching_page']} is the closest page for “{label}”."
-            steps = [f"Make “{c['head']}” the focus of the title tag and H1 of this page.",
-                     "Add sections for the related keywords that the page does not mention yet.",
-                     f"Add content specific to {market} where it is true (service area, case studies, reviews)." if c["local"] else "Add examples and answers to common questions.",
-                     "Add internal links to this page with descriptive anchor text.",
-                     "Check Search Console impressions and position for these keywords after the next crawl."]
-        out.append({
-            "rule_id": f"kw:{slug(label)}", "url": c["matching_page"] or f"new-page:{slug(label)}", "title": title, "category": "keywords",
-            "severity": priority, "priority": c["score"], "impact": "high" if priority == "high" else "medium", "difficulty": "moderate",
-            "problem": f"Searchers in {market} look for “{label}” and {'no page on your site targets it' if new else 'your page covers it only partly'}.",
-            "why": "A page that clearly matches what people search for is easier for Google to rank and for visitors to act on.",
-            "fix": c["action"], "details": {"cluster": label}, "current_situation": situation, "supporting_data": data, "steps": steps,
-            "expected_benefit": "Estimate, not a forecast: better relevance for these searches, which can bring more impressions and enquiries over time.",
-            "related_keywords": c["keywords"][:10], "related_pages": [c["matching_page"]] if c["matching_page"] else [],
-            "confidence": "high" if measured == 2 else "medium" if measured == 1 else "low",
-            "evidence_source": "; ".join(x for x in ("Google Ads API" if c["total_volume"] is not None else "", "Google Search Console" if c["impressions"] else "",
-                                                     "SearXNG search sample" if diff else "", "website crawl") if x)})
-    return out[:12]
-
-
-def competitor_findings(competitors: list[dict], gsc_rows: dict) -> list[dict]:
-    out = []
-    for c in competitors:
-        if c["type"] != "Direct":
-            continue
-        missing = [q for q in c["overlapping_keywords"] if not (gsc_rows.get(q) or {}).get("impressions")]
-        if not missing:
-            continue
-        pages = c["ranking_pages"][:5]
-        out.append({
-            "rule_id": f"comp:{c['domain']}", "url": c["website"], "title": f"Compete with {c['name']} on {len(missing)} search(es)", "category": "competitors",
-            "severity": "medium", "priority": 55 + min(20, 5 * len(missing)), "impact": "medium", "difficulty": "moderate",
-            "problem": f"{c['name']} appears in the search sample for searches where your site has no Search Console impressions.",
-            "why": "These are searches your customers make; a competitor with the same services is visible there and you are not.",
-            "fix": "Review their ranking pages and build or improve your own page for each search.",
-            "details": {"competitor": c["domain"]}, "current_situation": f"{c['name']} ({c['location']}) offers {len(c['services_in_common'])} of your services.",
-            "supporting_data": [{"label": "Searches where they appear", "value": len(c["overlapping_keywords"]), "source": c["visibility"]["source"], "kind": "measured"},
-                                {"label": "Their average position in the sample", "value": c["visibility"]["average_position"], "source": c["visibility"]["source"], "kind": "measured"},
-                                {"label": "Your Search Console impressions for those searches", "value": 0, "source": "Google Search Console", "kind": "measured"},
-                                {"label": "Services in common", "value": ", ".join(c["services_in_common"]), "source": "Their website (fetched)", "kind": "measured"}],
-            "steps": [f"Open their ranking page for “{p['query']}”: {p['url']}" for p in pages[:3]]
-                     + ["Note what it covers that your matching page does not (services, prices, proof, FAQs).",
-                        "Improve your matching page, or create one if you have none (see the keyword recommendations).",
-                        "Re-run keyword research to see whether your site starts appearing."],
-            "expected_benefit": "Estimate, not a forecast: a chance to appear for searches where a direct competitor is visible today.",
-            "related_keywords": missing[:10], "related_pages": [p["url"] for p in pages],
-            "confidence": "medium", "evidence_source": "SearXNG search sample; competitor website; Google Search Console"})
-    return out[:5]
-
-
-async def ai_wording(cfg, findings: list[dict], warnings: list[str]) -> None:
-    """Plain-language explanation per recommendation, written by AI from the measured facts only. Stored as AI-written."""
-    if not findings:
-        return
-    facts = {f["rule_id"]: {"title": f["title"], "situation": f["current_situation"], "data": f["supporting_data"], "action": f["fix"]} for f in findings}
-    try:
-        got = await ai_json(cfg, "For each item write 2-3 short sentences for a business owner explaining the recommendation. Use only the facts given; "
-                                 "do not add numbers, do not promise rankings or traffic. Return {id: text}. Items: " + json.dumps(facts, default=str),
-                            prompt_id="keyword_wording")
-    except (ai.AIError, ValueError) as exc:
-        warnings.append(f"AI could not write the recommendation summaries ({type(exc).__name__}); the rule-based text is shown.")
-        return
-    provider = f"{cfg.get('provider')}:{cfg.get('model')}"[:40]
-    rejected = 0
-    for f in findings:
-        text = got.get(f["rule_id"])
-        if isinstance(text, str):
-            if not grounded(text, json.dumps(facts[f["rule_id"]], default=str)):
-                rejected += 1  # the AI added a number that is not in the measured facts: keep the rule-based text
-                continue
-            f["ai_suggestion"], f["ai_provider"] = text[:2000], provider
-    _annotate({"numbers_grounded": rejected == 0})
-    if rejected:
-        warnings.append(f"{rejected} AI-written summaries added numbers that are not in the data and were not used.")
+RECOMMENDATIONS_NOTE = ("Keyword research no longer writes recommendations from templates. Its keywords, clusters, page mapping and "
+                        "competitor data are evidence for AI Recommendations, where the configured AI model analyses them with the crawl, "
+                        "Search Console and the Business Profile and decides what to do.")
 
 
 # ----------------------------------------------------------------------------- competitor discovery (shared by the research job and the refresh)
@@ -1038,22 +934,17 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
     for c in competitors:
         c["overlapping_keywords"] = sorted(set(c["overlapping_keywords"]) | {r["keyword"] for r in rows if c["domain"] in r["competitor_pages"]})[:40]
 
-    ctx.update(0.9, "Writing recommendations", force=True)
+    ctx.update(0.9, "Saving the research", force=True)
     row_by = {r["keyword"]: r for r in rows}
-    findings = keyword_findings(clusters, row_by, ads_source or {"location": loc["name"], "language": language["name"]}, ads_ok, mkt["label"])
-    comp_findings = competitor_findings(competitors, gsc_rows)
     with session_scope() as db:  # signals from the administrator's search & trends data sources, each labelled with its source
         external_sources = ds_service.source_summary(db)
-        ds_service.attach_evidence(db, findings)
         issues = target_issues(db, crawl_id, {r["mapping"]["page"] for r in rows if r["mapping"]["page"]})
-    if has_ai:
-        await ai_wording(ai_cfg, findings + comp_findings, warnings)
     with session_scope() as db:
         saved = comp_service.refresh_saved(db, site_id, discovery if d_status == "ran" else None, comp_excluded)
         competitor_discovery["observations_saved"] = comp_service.record_observations(
             db, site_id, user_id, d_serp, competitor_discovery.get("query_meta"), competitor_market(mkt).get("country"),
             competitor_market(mkt).get("lang"), serp_cfg.get("provider", "none"), competitor_discovery.get("market"))
-        recs = {"keywords": agent.upsert_findings(db, site_id, "keywords", findings), "competitors": agent.upsert_findings(db, site_id, "competitors", comp_findings)}
+        recs = {"generated": 0, "note": RECOMMENDATIONS_NOTE}
 
     measured = [r for r in rows if r["volume"] is not None]
     insights.enrich_rows(rows, loc)

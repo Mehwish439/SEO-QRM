@@ -22,6 +22,7 @@ DEFAULTS: dict[str, dict] = {
     "ai": {"provider": "none", "base_url": "http://localhost:11434", "model": "llama3.1", "api_key": "", "allow_hosted_providers": True},
     "gsc": {"client_id": "", "client_secret": ""},
     # Business Profile AI reading: tokens per call (input / output), calls per build, and the provider's tokens-per-minute pace
+    "ai_recommendations": {"pages": 6, "input_tokens": 4500, "output_tokens": 3500, "tokens_per_minute": 8000, "text_chars": 3500},
     "site_profile_ai": {"input_tokens": 3000, "output_tokens": 1200, "max_calls": 4, "tokens_per_minute": 6000},
 }
 _SECRET_KEYS = {"serp": {"google_cse_key", "brave_key"}, "pagespeed": {"api_key"}, "ai": {"api_key"}, "gsc": {"client_secret"}}

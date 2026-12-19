@@ -55,7 +55,7 @@ TASKS: dict[str, dict] = {
                             "instruction": "Summarise how this site compares with each competitor using the measured metrics provided, then list the 5 most actionable opportunities."},
     "recommendation_fix": {"label": "Suggested fix for a recommendation", "needs": "recommendation",
                            "instruction": "Write a concrete, ready-to-use improvement for the issue on the page."},
-    "agent_summary": {"label": "AI SEO Agent summary", "needs": "agent", "instruction": "Summarise the top recommendations and an order of work."},
+    "agent_summary": {"label": "AI SEO Agent summary (retired: replaced by AI Recommendations; kept so saved routes stay valid)", "needs": "agent", "instruction": "Summarise the top recommendations and an order of work."},
     "growth_plan": {"label": "Growth plan", "needs": "strategy", "instruction": "Write a prioritised growth plan from the evidence provided."},
     "opportunity_explain": {"label": "Explain an optimisation opportunity", "needs": "optimization",
                             "instruction": "Explain this optimisation opportunity to the site owner: what the evidence shows, why it matters, what to change first and what could make the estimate wrong. Use only the evidence provided."},
@@ -71,6 +71,8 @@ TASKS: dict[str, dict] = {
                         "instruction": "Decide which trending searches matter to the business. Return only JSON as specified."},
     "seo_diagnosis": {"label": "AI SEO diagnosis (explains the SEO scores)", "needs": "strategy",
                       "instruction": "Explain the measured SEO scores and what to fix first. Return only JSON as specified."},
+    "ai_recommendations": {"label": "AI Recommendations (the model analyses the evidence and writes every recommendation)", "needs": "strategy",
+                           "instruction": "Analyse the evidence and decide the recommendations. Return only JSON as specified."},
     "comparison_gap": {"label": "Website comparison gap analysis", "needs": "comparison",
                        "instruction": "Compare the sites using only the measured metrics and term gaps provided, then list prioritised actions for the first site."},
 }

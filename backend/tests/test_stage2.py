@@ -258,26 +258,13 @@ def test_search_console_is_scoped_to_the_project_path(client, auth, crawled):
 
 
 # ============================================================================ AI: validation, grounding, failures, privacy
-def test_ai_labels_are_validated_and_wording_must_not_add_numbers():
+def test_ai_labels_are_validated_and_ungrounded_numbers_are_detected():
     from app.api import keyword_agent as ka
     labels, problems = ka.valid_labels({"seo audit": {"intent": "commercial", "relevant": True}, "SEO  Audit tool": {"intent": "buying", "relevant": True},
                                         "never asked": {"intent": "commercial", "relevant": True}, "x": "text"}, ["seo audit", "seo audit tool"])
     assert labels == {"seo audit": {"intent": "commercial", "relevant": True}} and len(problems) == 3
     assert ka.grounded("About 320 searches a month.", '{"volume": 320}') and not ka.grounded("Expect 45% more traffic.", '{"volume": 320}')
-    findings = [{"rule_id": "kw:a", "title": "t", "current_situation": "320 monthly searches", "supporting_data": [], "fix": "f"},
-                {"rule_id": "kw:b", "title": "t", "current_situation": "no data", "supporting_data": [], "fix": "f"}]
-
-    async def fake(cfg, prompt, max_tokens=4096, prompt_id=None):
-        return {"kw:a": "There are 320 searches each month.", "kw:b": "This will bring 1,000 visitors."}
-
-    warnings: list = []
-    orig = ka.ai_json
-    ka.ai_json = fake
-    try:
-        asyncio.run(ka.ai_wording({"provider": "x", "model": "m"}, findings, warnings))
-    finally:
-        ka.ai_json = orig
-    assert findings[0].get("ai_suggestion") and "ai_suggestion" not in findings[1] and any("not used" in w for w in warnings)
+    assert not ka.grounded("This will bring 1,000 visitors.", '{"situation": "no data"}')
 
 
 def test_prompt_versions_are_recorded_per_keyword_prompt(monkeypatch):

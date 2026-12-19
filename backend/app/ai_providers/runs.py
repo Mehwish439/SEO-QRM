@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 # Version of each task's prompt. Increase a task's number whenever its prompt text or expected output changes, so stored
 # results can be compared by prompt version. Tasks not listed are version 1.
-PROMPT_VERSIONS: dict[str, int] = {"site_profile": 1, "keyword_seeds": 1, "keyword_intent": 1, "keyword_wording": 1, "keyword_summary": 1, "content_brief": 1, "trend_relevance": 1, "seo_diagnosis": 1}
+PROMPT_VERSIONS: dict[str, int] = {"site_profile": 1, "keyword_seeds": 1, "keyword_intent": 1, "keyword_wording": 1, "keyword_summary": 1, "content_brief": 1, "trend_relevance": 1, "seo_diagnosis": 1, "ai_recommendations": 1}
 OUTPUT_LIMIT = 20_000
 FALLBACK_ERRORS = (AIUnavailableError, AIRateLimitError, AIAuthError, AITokenLimitError)
 META_KEYS = ("_task", "_owner_id", "_fallback", "_fallback_error", "_fell_back_from", "_prompt")

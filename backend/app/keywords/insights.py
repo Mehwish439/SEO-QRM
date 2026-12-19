@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections import Counter
 from datetime import UTC, datetime
 
 from ..ai_providers.errors import AIRateLimitError
@@ -288,23 +287,12 @@ def _texts(v, facts: str, limit: int = 6) -> list[str]:
 
 
 def rule_summary(report: dict) -> dict:
-    """Summary without AI: the same sections, built only from the data."""
+    """Summary without AI: the factual sections, built only from the data. It contains no recommendations: those are only written
+    by AI (here, or in AI Recommendations), never from templates."""
     f = fact_sheet(report)
     s = report.get("stats") or {}
     names = lambda xs: [x["keyword"] for x in xs]  # noqa: E731
     top = names(f["top_keywords"][:5])
-    recs, picked, seen_type = [], [], Counter()
-    for x in report.get("gaps", []):  # strongest evidence first, at most 3 of each gap type, one per keyword
-        if seen_type[x["type"]] < 3 and x["keyword"] not in {p["keyword"] for p in picked}:
-            picked.append(x)
-            seen_type[x["type"]] += 1
-        if len(picked) == 9:
-            break
-    for x in picked:
-        recs.append({"priority": x["priority"], "what": f"{x['action']}: “{x['keyword']}”", "why": x["detail"], "target": x["keyword"],
-                     "page": x["our_page"] or "New page", "benefit": "Qualitative: better visibility for this search."})
-    for x in recs[3:]:  # three "do first" items at most
-        x["priority"] = "Medium" if x["priority"] == "High" else x["priority"]
     para = (f"The research found {s.get('total_keywords', 0)} relevant keywords for {f['location']}"
             + (f", led by {', '.join(top[:3])}" if top else "") + f". {s.get('content_gaps', 0)} gaps were identified"
             + (f" and {s.get('competitors_analyzed', 0)} competitors were analysed" if s.get("competitors_analyzed") else "") + ".")
@@ -316,7 +304,7 @@ def rule_summary(report: dict) -> dict:
                                                                              if r.get("action") == "Monitor Keyword" and not r.get("off_topic")][:5]},
             "competitor_insights": [f"{c['name']} offers {', '.join(c['services_in_common'][:3])} and was seen in {c['seen_in_searches']} of "
                                     f"{c['of_searches']} searches." for c in f["competitors"]],
-            "recommendations": recs, "executive_paragraph": para}
+            "recommendations": [], "executive_paragraph": para}
 
 
 SUMMARY_PROMPT = """You write a short keyword research summary for a business owner. Use ONLY the facts in the JSON below. Do not invent numbers,
@@ -344,7 +332,8 @@ async def generate_summary(cfg: dict | None, report: dict, ask) -> dict:
     known = {r["keyword"] for r in report.get("keywords", [])} | {c["label"] for c in report.get("clusters", [])}
     base = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"), "stats": report.get("stats"), "limitations": limitations(report)}
     if not cfg or cfg.get("provider", "none") == "none":
-        return {**base, **rule_summary(report), "by": "rules", "provider": None, "note": "No AI provider: written from the data by rules."}
+        return {**base, **rule_summary(report), "by": "rules", "provider": None, "ai_status": "disabled",
+                "note": "AI is disabled (no AI provider configured): the summary lists the data only and contains no recommendations."}
     facts = json.dumps(fact_sheet(report), default=str)
     try:
         try:
@@ -352,8 +341,9 @@ async def generate_summary(cfg: dict | None, report: dict, ask) -> dict:
         except AIRateLimitError as exc:  # free tiers limit requests per minute: wait once, then try again
             await asyncio.sleep(min(max(exc.retry_after or RATE_WAIT, 1), 60))
             got = await ask(cfg, SUMMARY_PROMPT + facts)
-    except Exception as exc:  # noqa: BLE001 - the report must still get a summary
-        return {**base, **rule_summary(report), "by": "rules", "provider": None, "note": f"AI could not write the summary ({type(exc).__name__}); written by rules."}
+    except Exception as exc:  # noqa: BLE001 - the report keeps its factual summary; the failure is shown, never replaced by rules
+        return {**base, **rule_summary(report), "by": "rules", "provider": None, "ai_status": "failed", "ai_error": str(exc)[:300] or type(exc).__name__,
+                "note": f"AI failed ({type(exc).__name__}: {str(exc)[:200]}); no recommendations were written. The summary lists the data only. Retry from this report."}
     if not isinstance(got, dict):
         got = {}
     ki = got.get("keyword_insights") if isinstance(got.get("keyword_insights"), dict) else {}
@@ -374,11 +364,11 @@ async def generate_summary(cfg: dict | None, report: dict, ask) -> dict:
            "opportunities": _texts(got.get("opportunities"), facts, 5), "weaknesses": _texts(got.get("weaknesses"), facts, 4),
            "keyword_insights": {k: [w for w in (ki.get(k) or []) if isinstance(w, str) and w in known][:8] for k in rule["keyword_insights"]},
            "competitor_insights": _texts(got.get("competitor_insights"), facts, 5),
-           "recommendations": recs[:9] or rule["recommendations"],
+           "recommendations": recs[:9],
            "executive_paragraph": _supported(str(got.get("executive_paragraph") or ""), facts) or rule["executive_paragraph"]}
     order = {"High": 0, "Medium": 1, "Low": 2}
     out["recommendations"].sort(key=lambda x: order[x["priority"]])
-    return {**base, **out, "by": "AI", "provider": f"{cfg.get('provider')}:{cfg.get('model')}"[:60],
+    return {**base, **out, "by": "AI", "ai_status": "ok", "provider": f"{cfg.get('provider')}:{cfg.get('model')}"[:60],
             "note": "Written by AI from the research data only; sentences with numbers not in the data are removed."}
 
 

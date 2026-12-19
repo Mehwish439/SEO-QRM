@@ -1,5 +1,5 @@
 """Competitor Intelligence: per-service relationships, classification overrides, dated SERP observations, the keyword comparison,
-gaps, recommendations for verified services only, expansion opportunities, recommendation management and project isolation.
+gaps, expansion opportunities (no template recommendations: those come from the AI engine), recommendation management and project isolation.
 
 Data is written to the test database directly (no live search, crawl or AI calls)."""
 from __future__ import annotations
@@ -58,7 +58,7 @@ def _setup(client, fixture_site, email):
     return h, sid, cid, b
 
 
-def test_report_compares_serp_observations_and_keeps_recommendations_to_verified_services(client, fixture_site):
+def test_report_compares_serp_observations_and_writes_no_template_recommendations(client, fixture_site):
     h, sid, cid, b = _setup(client, fixture_site, "ci-report@example.com")
     r = client.get(f"/api/sites/{sid}/competitor-intelligence", headers=h)
     assert r.status_code == 200, r.text
@@ -80,17 +80,11 @@ def test_report_compares_serp_observations_and_keeps_recommendations_to_verified
     g = kw_gaps[0]
     assert g["competitor"]["domain"] == RIVAL and g["competitor_url"] == f"https://{RIVAL}/web-design/" and g["your_page"] == b + "/web-design/"
     assert "#2" in g["difference"] and g["data_kind"] == "serp_observed" and g["evidence"]
-    # recommendations: 18 fields, verified services only
-    recs = rep["recommendations"]
-    assert recs and all(r_["service"] in names or r_["service"] is None for r_ in recs)
-    web_rec = next(r_ for r_ in recs if r_["keyword"] == "web design in springfield")
-    for f in ("title", "service", "keyword", "location", "your_url", "competitor", "competitor_url", "difference", "evidence", "why", "action",
-              "content_changes", "title_meta", "priority", "impact", "confidence", "difficulty", "effort", "measurement"):
-        assert f in web_rec, f
-    assert web_rec["impact"]["data_kind"] == "estimated"
-    # a topic a competitor covers that is not a verified service is an expansion opportunity, not a recommendation
+    # no template recommendations: the gaps are evidence for AI Recommendations
+    assert "recommendations" not in rep and "AI Recommendations" in rep["recommendations_note"]
+    assert not hasattr(intel, "recommendations") and not hasattr(intel, "as_findings")
+    # a topic a competitor covers that is not a verified service is reported as an expansion opportunity (a fact)
     assert any("video production" in (e["topic"] or "").lower() and "Rival Studio" in e["competitors"] for e in rep["expansion"])
-    assert not any("video" in (r_["title"] or "").lower() for r_ in recs)
     # analysis: measured from crawls, backlinks never estimated
     a = rep["analysis"]["competitors"][0]
     assert a["status"] == "measured" and a["backlinks"]["rows"] is None and a["backlinks"]["data_kind"] == "unavailable"
@@ -98,24 +92,24 @@ def test_report_compares_serp_observations_and_keeps_recommendations_to_verified
     assert rep["freshness"]["newest_observation"]
 
 
-def test_saving_recommendations_twice_does_not_duplicate_and_keeps_user_edits(client, fixture_site):
+def test_existing_recommendations_keep_their_edits_and_the_template_save_endpoint_is_gone(client, fixture_site):
     h, sid, _cid, _b = _setup(client, fixture_site, "ci-recs@example.com")
-    first = client.post(f"/api/sites/{sid}/competitor-intelligence/recommendations", headers=h).json()
-    assert first["saved"].get("created", 0) >= 1
-    with session_scope() as db:
-        rows = db.query(Recommendation).filter(Recommendation.site_id == sid, Recommendation.rule_id.like("ci:%")).all()
-        n, rid = len(rows), rows[0].id
+    assert client.post(f"/api/sites/{sid}/competitor-intelligence/recommendations", headers=h).status_code in (404, 405)
+    with session_scope() as db:  # an older rule-based row stays and can still be managed
+        rec = Recommendation(site_id=sid, source="competitors", rule_id="ci:legacy", url="https://example.test/", title="Older suggestion",
+                             severity="medium", category="competitors", priority=50, impact="medium", difficulty="moderate", status="pending",
+                             problem="p", why="w", fix="f", details={"competitor_intel": {"service": "Web Design"}})
+        db.add(rec)
+        db.flush()
+        rid = rec.id
     r = client.patch(f"/api/recommendations/{rid}", headers=h, json={"status": "planned", "title": "My own wording", "priority": 90,
                                                                        "assigned_page": "https://example.test/page/"})
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["status"] == "planned" and out["status_label"] == "Planned" and out["title"] == "My own wording"
-    assert out["assigned_page"] == "https://example.test/page/" and "title" in out["edited_fields"] and out["before_edit"]["title"] != "My own wording"
-    second = client.post(f"/api/sites/{sid}/competitor-intelligence/recommendations", headers=h).json()
-    assert second["saved"].get("created", 0) == 0
+    assert out["generated_by"] == "Older rule-based suggestion (not AI)" and out["ai_analysis"] is None
+    assert out["assigned_page"] == "https://example.test/page/" and "title" in out["edited_fields"] and out["before_edit"]["title"] == "Older suggestion"
     with session_scope() as db:
-        rows = db.query(Recommendation).filter(Recommendation.site_id == sid, Recommendation.rule_id.like("ci:%")).all()
-        assert len(rows) == n
         rec = db.get(Recommendation, rid)
         assert rec.title == "My own wording" and rec.priority == 90 and rec.status == "planned"
         assert rec.details["assigned_page"] == "https://example.test/page/" and rec.details.get("competitor_intel")
@@ -172,6 +166,16 @@ def test_intelligence_is_isolated_per_project(client, fixture_site):
     _h, sid, _cid, _b = _setup(client, fixture_site, "ci-owner@example.com")
     other = new_user(client, "ci-other@example.com")
     assert client.get(f"/api/sites/{sid}/competitor-intelligence", headers=other).status_code == 404
-    assert client.post(f"/api/sites/{sid}/competitor-intelligence/recommendations", headers=other).status_code == 404
     with session_scope() as db:
         assert intel.observations(db, db.get(Site, sid))  # the owner's project has observations
+
+
+def test_competitor_refresh_schedule_is_per_project(client, fixture_site):
+    h, sid, _cid, _b = _setup(client, fixture_site, "ci-sched@example.com")
+    assert client.get(f"/api/sites/{sid}/competitors/schedule", headers=h).json()["days"] == 0
+    r = client.put(f"/api/sites/{sid}/competitors/schedule", headers=h, json={"days": 14})
+    assert r.status_code == 200 and r.json()["days"] == 14 and r.json()["next"]
+    assert client.put(f"/api/sites/{sid}/competitors/schedule", headers=h, json={"days": 400}).status_code == 422
+    other = new_user(client, "ci-sched-other@example.com")
+    assert client.get(f"/api/sites/{sid}/competitors/schedule", headers=other).status_code == 404
+    assert client.put(f"/api/sites/{sid}/competitors/schedule", headers=h, json={"days": 0}).json()["next"] is None

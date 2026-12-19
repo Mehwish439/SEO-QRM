@@ -143,7 +143,26 @@ def rec_out(r: Recommendation) -> dict[str, Any]:
             "confidence": r.confidence, "evidence_source": r.evidence_source or ("Site audit by this platform's crawler" if (r.source or "audit") == "audit" else None),
             "status_label": STATUS_LABEL.get(r.status, r.status), "assigned_page": (r.details or {}).get("assigned_page"),
             "edited_fields": (r.details or {}).get("edited_fields") or [], "before_edit": (r.details or {}).get("before_edit") or {},
-            "competitor_intel": (r.details or {}).get("competitor_intel")}
+            "competitor_intel": (r.details or {}).get("competitor_intel"), "generated_by": generated_by(r),
+            "ai_analysis": ai_analysis(r)}
+
+
+GENERATED_BY = {"ai": "AI", "audit": "Crawler finding (not AI)", "keywords": "Older rule-based suggestion (not AI)",
+                "competitors": "Older rule-based suggestion (not AI)", "serp": "SERP analysis suggestion (rule-based, not AI)"}
+
+
+def generated_by(r: Recommendation) -> str:
+    return GENERATED_BY.get(r.source or "audit", "Rule-based (not AI)")
+
+
+def ai_analysis(r: Recommendation) -> dict | None:
+    """The AI engine's full recommendation (only for recommendations it wrote): provider, model, run, element, exact current and
+    proposed text, complete content, keywords, internal links, priority reasoning, impact estimate, confidence and validation."""
+    d = r.details or {}
+    if r.source != "ai" or not isinstance(d.get("ai"), dict):
+        return None
+    return {**d["ai"], "provider": d.get("provider"), "model": d.get("model"), "run_uid": d.get("run_uid"), "prompt_version": d.get("prompt_version"),
+            "generated_at": d.get("generated_at"), "fell_back_from": d.get("fell_back_from"), "prioritisation": d.get("prioritisation")}
 
 
 def page_context(db: Session, crawl_id: int | None, url: str) -> dict[str, Any]:
@@ -187,19 +206,6 @@ def suggestion_prompt(rec: Recommendation, page: dict, search: dict | None = Non
             "Expected benefit: <one sentence>\nHow to confirm: <one sentence>\nConfidence: <High, Medium or Low, and what limits it>\n"
             "Use only facts present in DATA; never invent metrics. Keep titles under 60 characters and descriptions under 155 characters, and state "
             "the character counts. Do not promise ranking or traffic changes. " + NO_VAGUE + "\n\nDATA (JSON):\n" + json.dumps(data, ensure_ascii=False, default=str)[:20000])
-
-
-def summary_prompt(recs: list[Recommendation], site_url: str, score: float | None, intelligence: dict | None = None) -> str:
-    data = {"site": site_url, "score": score, "top_recommendations": [
-        {"url": r.url, "issue": r.title, "severity": r.severity, "priority": r.priority, "difficulty": r.difficulty} for r in recs]}
-    if intelligence:
-        data.update(intelligence)
-    return ("TASK: Write an executive summary for the site owner: the 3 most important themes in these recommendations, a suggested order of work, and "
-            "what to re-crawl afterwards to verify. Name the affected URLs and issues from DATA for each theme. Issues listed in "
-            "template_issues affect most pages through one shared template or plugin setting: present each as ONE fix, not as many page tasks. "
-            "Use only the verified business facts in project.business. " + NO_VAGUE +
-            "Estimates of impact are qualitative only; do not predict rankings or traffic.\n\nDATA (JSON):\n"
-            + json.dumps(data, ensure_ascii=False, default=str)[:20000])
 
 
 def upsert_findings(db: Session, site_id: int, source: str, findings: list[dict]) -> dict[str, int]:

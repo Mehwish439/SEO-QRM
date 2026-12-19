@@ -395,16 +395,16 @@ def test_clusters_sum_only_measured_volume_and_suggest_pages_only_with_demand():
     assert brand[0]["action"].startswith("Watch: searches for your brand")
 
 
-def test_recommendations_need_measurable_demand():
-    from app.api.keyword_agent import keyword_findings
-    base = {"keywords": ["k"], "size": 1, "volume_measured_for": 0, "main_intent": "commercial", "local": True, "matching_page": None, "head": "k",
-            "action": "Create a new landing page", "score": 70, "priority": "High", "total_volume": None}
-    src = {"location": "Chicago", "language": "English", "retrieved_at": "2026-12-09"}
-    rows = {"k": {"difficulty": None}}
-    assert keyword_findings([dict(base, label="tiny", impressions=1)], rows, src, False) == []
-    f = keyword_findings([dict(base, label="real", impressions=40)], rows, src, False)[0]
-    assert f["rule_id"] == "kw:real" and f["url"] == "new-page:real" and f["confidence"] == "medium"
-    assert f["supporting_data"][0]["value"] == "Not available" and f["supporting_data"][0]["kind"] == "unavailable"
+def ka_note() -> str:
+    from app.api.keyword_agent import RECOMMENDATIONS_NOTE
+    return RECOMMENDATIONS_NOTE
+
+
+def test_keyword_research_has_no_template_recommendations():
+    from app.api import keyword_agent as ka
+    # the templated generators were removed: recommendations are written only by the AI engine
+    assert not any(hasattr(ka, n) for n in ("keyword_findings", "competitor_findings", "ai_wording"))
+    assert "AI Recommendations" in ka.RECOMMENDATIONS_NOTE
 
 
 # ============================================================================ competitors
@@ -582,10 +582,9 @@ def test_research_with_google_ads_and_competitors(client, auth, crawled, oauth_c
             saved = db.query(Competitor).filter(Competitor.site_id == sid, Competitor.domain == "rival.example").one()
             assert (saved.source, saved.kind, saved.location) == ("keyword_research", "Direct", "Chicago, IL")
             assert not db.query(Competitor).filter(Competitor.domain == "clutch.co").count()
-            recs = db.query(Recommendation).filter(Recommendation.site_id == sid, Recommendation.source.in_(("keywords", "competitors"))).all()
-            assert recs and all(r.supporting_data and r.steps and r.confidence and r.evidence_source for r in recs)
-        listed = client.get(f"/api/sites/{sid}/recommendations", headers=auth, params={"source": "keywords"}).json()["items"]
-        assert listed and {x["source"] for x in listed} == {"keywords"} and listed[0]["priority_label"] in ("High", "Medium", "Low")
+            # keyword research is evidence for the AI; it writes no template recommendations
+            assert not db.query(Recommendation).filter(Recommendation.site_id == sid, Recommendation.source.in_(("keywords", "competitors"))).count()
+        assert rep["recommendations"] == {"generated": 0, "note": ka_note()}
         assert {x["source"] for x in client.get(f"/api/sites/{sid}/recommendations", headers=auth, params={"source": "audit"}).json()["items"]} <= {"audit"}
         comps = client.get(f"/api/sites/{sid}/competitors", headers=auth).json()["competitors"]
         assert next(c for c in comps if c["domain"] == "rival.example")["kind"] == "Direct"

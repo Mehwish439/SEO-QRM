@@ -58,7 +58,7 @@ def make_crawl(site_id, finished_at, pages, issues, score, competitor_id=None, s
 def test_agent_creates_recommendations_from_real_crawl(client, auth, crawled):
     sid = crawled["site"]["id"]
     r = client.post(f"/api/sites/{sid}/agent/run", headers=auth, json={})
-    assert r.status_code == 200 and r.json()["summary"] is None  # the crawl job already synced; the agent run is idempotent
+    assert r.status_code == 200 and "summary" not in r.json()  # the crawl job already synced; the refresh is idempotent
     lst = client.get(f"/api/sites/{sid}/recommendations", headers=auth, params={"per_page": 200}).json()
     items = lst["items"]
     assert lst["total"] > 20 and lst["by_status"]["pending"] == lst["total"]
@@ -114,14 +114,12 @@ def test_ai_suggestion_and_summary_use_routed_provider(client, auth, crawled, mo
         out = client.post(f"/api/recommendations/{rec['id']}/ai-suggest", headers=auth)
         assert out.status_code == 200 and "Use title" in out.json()["ai_suggestion"] and out.json()["ai_provider"].startswith("groq:")
         assert rec["url"] in seen[0]["messages"][1]["content"] and "Do not promise ranking" in seen[0]["messages"][1]["content"]
-        run = client.post(f"/api/sites/{sid}/agent/run", headers=auth, json={"use_ai": True}).json()
-        assert run["summary"] and run["summary_error"] is None
     finally:
         client.put("/api/ai/routes", headers=auth, json={})
         client.delete("/api/ai/providers/groq", headers=auth)
-    # without a provider the recommendations still work and the error is reported, not raised
-    no_ai = client.post(f"/api/sites/{sid}/agent/run", headers=auth, json={"use_ai": True}).json()
-    assert no_ai["summary"] is None and "No AI provider" in no_ai["summary_error"]
+    # crawler findings are refreshed without AI and are labelled as not AI
+    run = client.post(f"/api/sites/{sid}/agent/run", headers=auth, json={}).json()
+    assert run["kind"] == "crawler_findings" and "not AI" in run["generated_by"] and "summary" not in run
     assert client.post(f"/api/recommendations/{rec['id']}/ai-suggest", headers=auth).status_code == 400
 
 

@@ -71,7 +71,7 @@ def _measured(details: dict) -> str | None:
 # Findings that are not proven problems: the crawler could not get a clear answer, or the finding is a similarity estimate.
 POTENTIAL_RULES = frozenset({"link_unverified", "page_unverified", "page_access_restricted", "fetch_error", "near_duplicate_content"})
 APPLIED_STATUSES = ("applied", "verified")
-GROUPS = ("confirmed", "potential", "ai", "applied")
+GROUPS = ("ai_generated", "confirmed", "potential", "ai", "applied")  # ai_generated: written by the AI engine; ai: has an AI-drafted change
 # What a fix achieves, per issue area. Qualitative on purpose: no ranking or traffic is promised.
 BENEFIT = {
     "availability": "Visitors and search engines reach a working page instead of an error.",
@@ -99,24 +99,30 @@ def element_for(rule_id: str) -> str | None:
 
 
 def finding_type(rec: Recommendation) -> str:
-    """confirmed | potential | applied. (AI-written suggestions are listed separately, as changes.)"""
+    """ai_generated | confirmed | potential | applied. (AI-drafted changes are listed separately, as changes.)"""
     if rec.status in APPLIED_STATUSES:
         return "applied"
+    if rec.source == "ai":
+        return "ai_generated"
     if (rec.source or "audit") != "audit" or rec.rule_id in POTENTIAL_RULES:
         return "potential"
     return "confirmed"
 
 
 def group_condition(group: str):
-    """SQL condition for one of GROUPS (the "ai" group: open recommendations that have an AI-written suggestion)."""
+    """SQL condition for one of GROUPS ("ai_generated": open recommendations the AI engine wrote; "ai": open recommendations that
+    have an AI-drafted change or suggestion)."""
     applied = Recommendation.status.in_(APPLIED_STATUSES)
-    potential = or_(Recommendation.source != "audit", Recommendation.rule_id.in_(sorted(POTENTIAL_RULES)))
+    by_ai = Recommendation.source == "ai"
+    potential = ~by_ai & or_(Recommendation.source != "audit", Recommendation.rule_id.in_(sorted(POTENTIAL_RULES)))
     if group == "applied":
         return applied
+    if group == "ai_generated":
+        return ~applied & by_ai
     if group == "potential":
         return ~applied & potential
     if group == "confirmed":
-        return ~applied & ~potential
+        return ~applied & ~potential & ~by_ai
     if group == "ai":
         elem = case(TEXT_ELEMENT, value=Recommendation.rule_id, else_=None)
         ai_change = select(OptChange.id).where(OptChange.site_id == Recommendation.site_id, OptChange.url == Recommendation.url,
