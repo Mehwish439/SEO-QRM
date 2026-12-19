@@ -1,0 +1,15 @@
+# Rename to my_plugin.py to activate. No other change to the platform is needed.
+from app.plugins.base import Plugin, PluginField, http, register, safe_url
+
+
+@register
+class MyCmsPlugin(Plugin):
+    id = "my_cms"
+    name = "My CMS"
+    description = "Example: checks that an API answers."
+    fields = (PluginField("base_url", "API base URL"), PluginField("token", "API token", secret=True))
+
+    async def test(self, creds, config):
+        resp = await http("GET", safe_url(creds["base_url"]).rstrip("/") + "/status", [creds["token"]],
+                          headers={"Authorization": f"Bearer {creds['token']}"})
+        return {"ok": True, "message": f"Connected (HTTP {resp.status_code})"}

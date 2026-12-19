@@ -1,0 +1,26 @@
+# Default: one container with a SQLite database in a named volume.
+#   docker compose up -d            -> http://localhost:8000 (published on this machine only)
+# To reach it from other machines put an HTTPS reverse proxy in front, or set SEO_BIND=0.0.0.0 in .env.
+# Optional PostgreSQL: see docker-compose.postgres.yml.
+services:
+  app:
+    build:
+      context: .
+    image: qrm-seo-platform:latest
+    restart: unless-stopped
+    ports:
+      - "${SEO_BIND:-127.0.0.1}:${SEO_PORT:-8000}:8000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SEO_DATA_DIR: /data
+    volumes:
+      - seo-data:/data
+
+volumes:
+  seo-data:

@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+  body { @apply bg-slate-50 font-sans text-ink dark:bg-slate-950 dark:text-slate-100; font-feature-settings: "cv11", "ss01"; }
+  ::selection { @apply bg-brand-100 text-brand-900 dark:bg-brand-800 dark:text-white; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-500/60 ring-offset-1 ring-offset-white dark:ring-offset-slate-900; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { @apply rounded-full border-2 border-solid border-transparent bg-slate-300 bg-clip-padding dark:bg-slate-700; }
+  .recharts-text { @apply fill-slate-500 dark:fill-slate-400; }
+  .recharts-cartesian-grid line { stroke: #e2e8f0; }
+  .dark .recharts-cartesian-grid line { stroke: #1e293b; }
+  .recharts-legend-item-text { @apply text-slate-600 dark:text-slate-300; }
+  /* Long labels (keywords, URLs) must wrap inside the tooltip instead of widening the page on small screens. */
+  .recharts-tooltip-wrapper { max-width: min(320px, 85vw); }
+  .recharts-default-tooltip { white-space: normal !important; }
+  /* Respect the operating-system "reduce motion" setting everywhere. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  /* Rendered Markdown from the optional AI layer */
+  .prose-ai h1, .prose-ai h2, .prose-ai h3 { @apply mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100; }
+  .prose-ai p { @apply my-2; }
+  .prose-ai ul { @apply my-2 list-disc pl-5; }
+  .prose-ai ol { @apply my-2 list-decimal pl-5; }
+  .prose-ai code { @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-xs dark:bg-slate-800; }
+  .prose-ai pre { @apply my-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100; }
+  /* Loading placeholder with a subtle moving highlight. */
+  .skeleton { @apply relative overflow-hidden rounded-md bg-slate-200/80 dark:bg-slate-800; }
+  .skeleton::after { content: ""; @apply absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/50 to-transparent dark:via-white/5; animation: shimmer 1.4s infinite; }
+}
+
+@keyframes shimmer { 100% { transform: translateX(100%); } }
