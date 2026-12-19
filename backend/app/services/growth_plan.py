@@ -31,7 +31,7 @@ from .competitors import is_article, latest_crawl
 
 DAYS = 28
 COMMERCIAL = ("commercial", "transactional")
-OPEN = ("pending", "in_progress")
+OPEN = ("pending", "planned", "in_progress")
 PRIO = {"critical": "high", "high": "high", "medium": "medium", "low": "low", "info": "low"}
 EFFORT = {"easy": "low", "moderate": "medium", "hard": "high"}
 TESTIMONIAL = re.compile(r"\b(testimonial|reviews?|what our clients|clients say|client stories)\b", re.I)
@@ -553,6 +553,20 @@ def serp_actions(db: Session, site: Site) -> dict:
             "note": "Added by you from SERP analyses. Based on search-provider results (not verified Google rankings); review each before applying."}
 
 
+def competitor_actions(db: Session, site: Site) -> dict:
+    """Open competitor-intelligence recommendations (saved from Competitor Intelligence; verified services only), with their evidence."""
+    recs = db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.rule_id.like("ci:%"), Recommendation.status.in_(OPEN))
+                      .order_by(Recommendation.priority.desc(), Recommendation.id)).all()
+    out = []
+    for r in recs[:40]:
+        ci = (r.details or {}).get("competitor_intel") or {}
+        out.append({"id": r.id, "title": r.title, "url": (r.details or {}).get("assigned_page") or r.url, "priority": r.severity, "status": r.status,
+                    "service": ci.get("service"), "keyword": ci.get("keyword"), "competitor": ci.get("competitor"), "difference": ci.get("difference"),
+                    "action": r.fix, "measurement": ci.get("measurement"), "data_kinds": ci.get("data_kinds") or []})
+    return {"items": out, "note": "From Competitor Intelligence: competitors found for your verified services in your saved market. Search positions are "
+                                  "observations from the search provider's sample, not guaranteed Google rankings."}
+
+
 def build(db: Session, site: Site) -> dict:
     crawl = latest_crawl(db, site.id)
     notes: list[str] = []
@@ -655,7 +669,7 @@ def build(db: Session, site: Site) -> dict:
             "conversion": {"items": conv, "note": "No invented reviews, prices, guarantees or results: add only what is true."},
             "roadmap": road,
             "tracking": {**tracking(db, site.id), "baseline": strat["tracking"]},
-            "serp": serp_actions(db, site),
+            "serp": serp_actions(db, site), "competitor_intel": competitor_actions(db, site),
         },
         "data_notes": notes + strat["overview"]["limits"],
         "strategy": {"overview": strat["overview"], "stage2": strat["stage2"], "market": strat["market"],

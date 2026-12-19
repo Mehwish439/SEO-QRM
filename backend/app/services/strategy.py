@@ -34,7 +34,7 @@ def gather(db: Session, site: Site) -> dict:
     if crawl is not None and not db.scalar(select(func.count()).select_from(Recommendation).where(Recommendation.site_id == site.id)):
         agent.sync_recommendations(db, site.id, crawl)  # first use after an older crawl: build the recommendations now
     top = db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.source == "audit",
-                                                  Recommendation.status.in_(("pending", "in_progress")))
+                                                  Recommendation.status.in_(("pending", "planned", "in_progress")))
                      .order_by(Recommendation.priority.desc(), Recommendation.id).limit(40)).all()
     seen, technical = set(), []
     for r in top:  # one line per issue type so the plan is not 40 copies of the same fix
@@ -43,7 +43,7 @@ def gather(db: Session, site: Site) -> dict:
         seen.add(r.rule_id)
         n = db.scalar(select(func.count()).select_from(Recommendation).where(
             Recommendation.site_id == site.id, Recommendation.source == "audit", Recommendation.rule_id == r.rule_id,
-            Recommendation.status.in_(("pending", "in_progress"))))
+            Recommendation.status.in_(("pending", "planned", "in_progress"))))
         technical.append({"issue": r.title, "severity": r.severity, "priority": r.priority, "pages_affected": n, "example_url": r.url, "fix": r.fix})
         if len(technical) >= 8:
             break
@@ -75,6 +75,13 @@ def gather(db: Session, site: Site) -> dict:
                                   "pages_to_learn_from": [{"title": o["title"], "topics": o["topics_you_lack"]} for o in (p.get("content_opportunities") or [])[:5]]})
     if not ev["competitors"]:
         gaps.append("No crawled competitors: add competitors under Competitor Analysis and crawl them for content-gap suggestions.")
+    ci = db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.rule_id.like("ci:%"),
+                                                 Recommendation.status.in_(("pending", "planned", "in_progress")))
+                    .order_by(Recommendation.priority.desc(), Recommendation.id).limit(8)).all()
+    ev["competitor_intelligence"] = [{"title": r.title, "service": ((r.details or {}).get("competitor_intel") or {}).get("service"),
+                                      "keyword": ((r.details or {}).get("competitor_intel") or {}).get("keyword"),
+                                      "observed_difference": ((r.details or {}).get("competitor_intel") or {}).get("difference"),
+                                      "action": r.fix} for r in ci]
     gaps.append("Google Trends and search volume are not included (no free official API); use Search Console impressions as the demand signal.")
     ev["data_gaps"] = gaps
     return ev

@@ -559,9 +559,12 @@ async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain
     paths: dict[str, dict] = {}
     no_provider = serp_cfg.get("provider", "none") == "none"
     stop_error = None
+    query_meta: dict[str, dict] = {}
     for name in ("verified", "provisional"):
         inp = inputs[name]
         queries = comp_service.build_queries(inp) if inp["ready"] else []
+        for q in queries:
+            query_meta.setdefault(q["query"], {"service": q.get("service"), "place": q.get("place"), "intent": q.get("intent"), "path": name})
         status, error, searched, found = ("not_ready" if not inp.get("skipped") else "skipped"), None, {}, 0
         if inp["ready"] and no_provider:
             status, error = "no_search_provider", "No search provider is configured."
@@ -579,7 +582,7 @@ async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain
             d_serp.update(searched)
             if searched:
                 try:
-                    res = await comp_service.discover(searched, domain, inp, excluded)
+                    res = await comp_service.discover(searched, domain, inp, excluded, query_meta=query_meta)
                     status = "ran"
                 except Exception as exc:  # noqa: BLE001 - discovery must not break the report that contains it
                     log.exception("competitor discovery failed")
@@ -625,6 +628,7 @@ async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain
              "missing": [] if ran else (missing_all if not ready else main["missing"]),
              "queries": [q for b in paths.values() for q in b["queries"]], "searches_run": len(d_serp),
              "rejected": unverified[:40], "sources": discovery["sources"][:20], "method": DISCOVERY_METHOD, "paths": paths,
+             "query_meta": query_meta, "observed_at": utcnow().isoformat(timespec="seconds"), "search_provider": serp_cfg.get("provider", "none"),
              "provisional": bool(ran) and all(paths[n]["provisional"] for n in ran),
              "counts": {"direct": sum(c.get("classification") == "direct" for c in competitors),
                         "related": sum(c.get("classification") == "related" for c in competitors),
@@ -668,6 +672,9 @@ async def run_competitor_refresh(ctx, site_id: int, user_id: int) -> dict:
                                                              detected)
     with session_scope() as db:
         saved = comp_service.refresh_saved(db, site_id, discovery if block["status"] == "ran" else None, excluded)
+        block["observations_saved"] = comp_service.record_observations(
+            db, site_id, user_id, _searched, block.get("query_meta"), competitor_market(mkt).get("country"), competitor_market(mkt).get("lang"),
+            serp_cfg.get("provider", "none"), block.get("market"))
     return {"competitor_discovery": block, "competitors": discovery["competitors"][:10], "saved_competitors": saved, "warnings": warnings,
             "site_id": site_id}
 
@@ -1043,6 +1050,9 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
         await ai_wording(ai_cfg, findings + comp_findings, warnings)
     with session_scope() as db:
         saved = comp_service.refresh_saved(db, site_id, discovery if d_status == "ran" else None, comp_excluded)
+        competitor_discovery["observations_saved"] = comp_service.record_observations(
+            db, site_id, user_id, d_serp, competitor_discovery.get("query_meta"), competitor_market(mkt).get("country"),
+            competitor_market(mkt).get("lang"), serp_cfg.get("provider", "none"), competitor_discovery.get("market"))
         recs = {"keywords": agent.upsert_findings(db, site_id, "keywords", findings), "competitors": agent.upsert_findings(db, site_id, "competitors", comp_findings)}
 
     measured = [r for r in rows if r["volume"] is not None]
@@ -1247,10 +1257,35 @@ def schedule(site_id: int, body: ScheduleIn, user: User = Depends(current_user),
     return value
 
 
+class CompetitorScheduleIn(BaseModel):
+    days: int = Field(ge=0, le=90)  # 0 turns the schedule off
+
+
+@router.get("/sites/{site_id}/competitors/schedule")
+def competitor_schedule(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return get_private(db, f"cir:{get_site_for(db, user, site_id).id}") or {"days": 0, "next": None}
+
+
+@router.put("/sites/{site_id}/competitors/schedule")
+def set_competitor_schedule(site_id: int, body: CompetitorScheduleIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Re-run competitor discovery every ``days`` days (new competitors, ranking changes and new gaps are compared with the previous
+    run). It searches and reads competitor websites only; nothing on your website is changed."""
+    sid = get_site_for(db, user, site_id).id
+    value = {"days": body.days, "next": (utcnow() + timedelta(days=body.days)).isoformat() if body.days else None}
+    set_private(db, f"cir:{sid}", value)
+    db.commit()
+    return value
+
+
 def start_due() -> None:
     with session_scope() as db:
         due = []
+        comp_due = []
         for site in db.scalars(select(Site)):
+            cs = get_private(db, f"cir:{site.id}")
+            if cs.get("days") and cs.get("next") and cs["next"] <= utcnow().isoformat():
+                set_private(db, f"cir:{site.id}", cs | {"next": (utcnow() + timedelta(days=cs["days"])).isoformat()})
+                comp_due.append((site.id, site.owner_id))
             s = get_private(db, f"kwr:{site.id}")
             if s.get("days") and s["next"] <= utcnow().isoformat():
                 set_private(db, f"kwr:{site.id}", s | {"next": (utcnow() + timedelta(days=s["days"])).isoformat()})
@@ -1258,6 +1293,8 @@ def start_due() -> None:
                 due.append((site.id, site.owner_id, s.get("country") if s.get("v") == 2 else None, s.get("lang") if s.get("v") == 2 else None))
     for sid, uid, country, lang in due:
         jobs.start(KIND, lambda ctx, a=(sid, uid, country, lang): run(ctx, *a), owner_id=uid, site_id=sid)
+    for sid, uid in comp_due:
+        jobs.start("competitor_discovery", lambda ctx, a=(sid, uid): run_competitor_refresh(ctx, *a), owner_id=uid, site_id=sid)
 
 
 async def schedule_loop() -> None:

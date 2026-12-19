@@ -235,7 +235,7 @@ def test_refresh_job_searches_verified_services_in_the_profile_location(client, 
     assert job["status"] == "completed", job
     cd = job["result"]["competitor_discovery"]
     assert cd["status"] == "ran" and cd["inputs"]["services"] == ["Acupuncture"] and cd["inputs"]["ignored_placeholders"] == ["Hello world!"]
-    assert [q for q, _c in searched] == ["acupuncture in irvine", "acupuncture irvine united states"] and {c for _q, c in searched} == {"us"}
+    assert [q for q, _c in searched] == ["acupuncture in irvine", "acupuncture irvine united states", "acupuncture company irvine"] and {c for _q, c in searched} == {"us"}
     assert [c["domain"] for c in job["result"]["competitors"]] == ["rivalclinic.com"] and job["result"]["saved_competitors"]["saved"] == 1
     saved = client.get(f"/api/sites/{site['id']}/competitors", headers=h).json()["competitors"]
     assert saved[0]["status"] == "active" and saved[0]["market"] == "Irvine (United States)" and saved[0]["evidence"]["location"]["match"] == "local"

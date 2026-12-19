@@ -457,8 +457,12 @@ def serp_reports(site_id: int | None = None, keyword: str | None = Query(None, m
     if keyword:
         q = q.where(func.lower(SerpReport.keyword) == keyword.strip().lower())
     out = []
-    for r in db.scalars(q.order_by(SerpReport.id.desc()).limit(limit)):
+    for r in db.scalars(q.order_by(SerpReport.id.desc()).limit(limit * 4)):
         res = r.result or {}
+        if res.get("kind") == "observation":  # competitor-discovery observations have their own history view
+            continue
+        if len(out) >= limit:
+            break
         out.append({"id": r.id, "site_id": r.site_id, "keyword": r.keyword, "country": r.country, "lang": r.lang, "target_url": r.target_url,
                     "provider": r.provider, "collected_at": r.collected_at.isoformat() if r.collected_at else None, "created_at": r.created_at.isoformat(),
                     "intent": (res.get("intent") or {}).get("label"), "difficulty": (res.get("difficulty") or {}).get("score"),

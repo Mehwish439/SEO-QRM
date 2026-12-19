@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import re
 from collections import Counter
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..crawler.urls import registrable_domain
-from datetime import datetime
 from ..models import Competitor, Crawl, Page, Site, utcnow
 from ..serp import insight
 from ..text import content_tokens, stem, term_counts
@@ -405,31 +405,34 @@ def provisional_inputs(detected: list[dict], market: dict, min_confidence: float
             "market_label": (", ".join(p.title() for p in places[:2]) + (f" ({cname})" if cname else "")) if places else cname}
 
 
-def build_queries(inp: dict, limit: int = 12) -> list[dict]:
-    """[service] in [city], [service] [city] [country], [service] providers in [service area], [category] near [location]."""
+def build_queries(inp: dict, limit: int = 14) -> list[dict]:
+    """[service] in [city], [service] [city] [country], [service] providers in [service area], [category] near [location], and a
+    commercial "[service] company [city]" for the main services. Each query carries its service, place and search intent."""
     svc, places, country = inp["services"][:6], inp["places"], inp["country_name"]
     out: list[dict] = []
 
-    def add(q: str, service: str | None, place: str | None) -> None:
+    def add(q: str, service: str | None, place: str | None, intent: str) -> None:
         q = " ".join(q.lower().split())
         if q and all(o["query"] != q for o in out):
-            out.append({"query": q, "service": service, "place": place})
+            out.append({"query": q, "service": service, "place": place, "intent": intent})
     if places:
         city = places[0]
         for s in svc:
-            add(f"{s} in {city}", s, city)
+            add(f"{s} in {city}", s, city, "local")
         for s in svc[:2]:
-            add(f"{s} {city} {country}", s, city)
+            add(f"{s} {city} {country}", s, city, "local")
         for area in places[1:3]:
             for s in svc[:2]:
-                add(f"{s} providers in {area}", s, area)
+                add(f"{s} providers in {area}", s, area, "commercial")
         for c in inp["categories"][:2]:
-            add(f"{c} near {city}", None, city)
+            add(f"{c} near {city}", None, city, "local")
+        for s in svc[:2]:
+            add(f"{s} company {city}", s, city, "commercial")
     else:
         for s in svc:
-            add(f"{s} in {country}", s, country)
+            add(f"{s} in {country}", s, country, "commercial")
         for c in inp["categories"][:2]:
-            add(f"{c} {country}", None, country)
+            add(f"{c} {country}", None, country, "commercial")
     return out[:limit]
 
 

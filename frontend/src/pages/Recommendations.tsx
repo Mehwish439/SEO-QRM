@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertOctagon, Bot, Check, Eye, FileSearch, Flame, ListChecks, ShieldCheck, Upload, Wand2, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
-  AiText, Badge, Button, Card, Checkbox, Details, Drawer, EmptyState, ErrorBox, ExportMenu, Field, FilterBar, MetricCard, Notice, PageHeader, Pagination, PRIORITY_STYLE,
+  AiText, Badge, Button, Card, Checkbox, Details, Drawer, EmptyState, ErrorBox, ExportMenu, Field, FilterBar, Input, MetricCard, Notice, PageHeader, Pagination, PRIORITY_STYLE,
   PriorityIndicator, SearchInput, Select, SeverityBadge, SkeletonCards, SkeletonRows, Tabs, Textarea, Url,
 } from "../components/ui";
 import { StructuredRec } from "../components/keywordResearch";
@@ -23,10 +23,52 @@ interface Action {
 interface Rec {
   id: number; url: string; title: string; severity: string; category: string; priority: number; impact: string; difficulty: string; status: string; rule_id: string; source: string;
   problem: string; why: string; fix: string; ai_suggestion: string | null; ai_provider: string | null; notes: string; detected_fixed: boolean; verification: string;
-  action?: Action;
+  action?: Action; status_label?: string; assigned_page?: string | null; edited_fields?: string[]; before_edit?: Record<string, unknown>;
+  competitor_intel?: Record<string, any> | null;
 }
-const STATUS_TONE: Record<string, string> = { pending: "gray", in_progress: "blue", applied: "amber", verified: "green", rejected: "red" };
-const STATUSES = ["pending", "in_progress", "applied", "verified", "rejected"];
+const STATUS_TONE: Record<string, string> = { pending: "gray", planned: "indigo", in_progress: "blue", applied: "amber", verified: "green", rejected: "red" };
+const STATUSES = ["pending", "planned", "in_progress", "applied", "verified", "rejected"];
+/** The workflow names: New, Planned, In Progress, Completed (verified once a later crawl confirms it), Dismissed. */
+export const STATUS_LABEL: Record<string, string> = { pending: "New", planned: "Planned", in_progress: "In Progress", applied: "Completed", verified: "Completed (verified)",
+  rejected: "Dismissed" };
+const statusLabel = (s: string) => STATUS_LABEL[s] ?? titleCase(s);
+
+/** The user's own edits (kept on later runs) with the previous values, so the change stays reviewable. */
+function EditRec({ rec, onSave, busy }: { rec: Rec; onSave: (body: object) => void; busy: boolean }) {
+  const [f, setF] = useState({ title: rec.title, fix: rec.fix, priority: rec.priority, severity: rec.severity, assigned_page: rec.assigned_page ?? "" });
+  const changed = f.title !== rec.title || f.fix !== rec.fix || f.priority !== rec.priority || f.severity !== rec.severity || f.assigned_page !== (rec.assigned_page ?? "");
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field label="Title"><Input aria-label="Edit title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+        <Field label="Assigned page" hint="The page of your website this work applies to"><Input aria-label="Assigned page" placeholder="https://…" value={f.assigned_page} onChange={(e) => setF({ ...f, assigned_page: e.target.value })} /></Field>
+        <Field label="Priority (0-100)"><Input aria-label="Edit priority" type="number" min={0} max={100} value={f.priority} onChange={(e) => setF({ ...f, priority: Number(e.target.value) })} /></Field>
+        <Field label="Severity"><Select aria-label="Edit severity" value={f.severity} onChange={(e) => setF({ ...f, severity: e.target.value })}>
+          {["critical", "high", "medium", "low"].map((x) => <option key={x} value={x}>{titleCase(x)}</option>)}</Select></Field>
+      </div>
+      <Field label="Recommended change"><Textarea aria-label="Edit recommended change" rows={3} value={f.fix} onChange={(e) => setF({ ...f, fix: e.target.value })} /></Field>
+      <Button size="sm" variant="primary" disabled={!changed || busy} loading={busy} onClick={() => onSave({ title: f.title, fix: f.fix, priority: f.priority, severity: f.severity, assigned_page: f.assigned_page })}>Save edits</Button>
+      {(rec.edited_fields ?? []).length > 0 && (
+        <div className="text-xs text-slate-500">Edited by you: {rec.edited_fields!.join(", ")}. Later runs keep your edits.
+          <ul className="list-disc pl-4">{Object.entries(rec.before_edit ?? {}).map(([k, v]) => <li key={k}>{k} was: {String(v)}</li>)}</ul></div>)}
+    </div>
+  );
+}
+
+const INTEL_FIELDS: [string, string][] = [["service", "Service"], ["keyword", "Keyword"], ["location", "Location"], ["your_url", "Your page"], ["competitor", "Competitor"],
+  ["competitor_url", "Competitor page"], ["difference", "Observed difference"], ["why", "Why it matters"], ["action", "Action"], ["title_meta", "Title / meta"],
+  ["priority", "Priority"], ["confidence", "Confidence"], ["difficulty", "Difficulty"], ["effort", "Effort"], ["measurement", "How to measure"]];
+function IntelBlock({ ci }: { ci: Record<string, any> }) {
+  return (
+    <dl className="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-0.5 text-xs">
+      {INTEL_FIELDS.map(([k, label]) => <Fragment key={k}><dt className="text-slate-500">{label}</dt><dd>{ci[k] === null || ci[k] === undefined || ci[k] === "" ? "Not available" : String(ci[k])}</dd></Fragment>)}
+      <dt className="text-slate-500">Impact</dt><dd>{ci.impact?.value} ({ci.impact?.note})</dd>
+      <dt className="text-slate-500">Content changes</dt><dd><ul className="list-disc pl-4">{(ci.content_changes ?? []).map((c: string) => <li key={c}>{c}</li>)}</ul></dd>
+      <dt className="text-slate-500">Evidence</dt><dd><ul className="list-disc pl-4">{(ci.evidence ?? []).map((c: string) => <li key={c}>{c}</li>)}</ul></dd>
+      <dt className="text-slate-500">Data</dt><dd>{(ci.data_kinds ?? []).join(", ")}</dd>
+    </dl>
+  );
+}
 const VERIFY_TEXT: Record<string, string> = {
   awaiting_recrawl: "Waiting for a new crawl to confirm", confirmed_absent: "Confirmed: a later crawl no longer finds the issue",
   still_present: "A later crawl still finds the issue", not_recrawled: "URL was not covered by the latest crawl", regressed: "The issue came back after verification",
@@ -85,7 +127,7 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
         <div className="flex flex-wrap items-center gap-2"><PriorityIndicator priority={cur.severity} /><SeverityBadge severity={cur.severity} />
           {a?.analysis ? <><ClassBadge a={a.analysis} /><ConfidenceBadge a={a.analysis} /></>
             : a && <Badge tone={FINDING[a.finding_type][1]} title={FINDING[a.finding_type][2]}>{FINDING[a.finding_type][0]}</Badge>}
-          <Badge tone={STATUS_TONE[cur.status]}>{titleCase(cur.status)}</Badge>
+          <Badge tone={STATUS_TONE[cur.status]}>{statusLabel(cur.status)}</Badge>
           <Badge title="Estimate, not a ranking prediction">impact {cur.impact}</Badge><Badge>difficulty {cur.difficulty}</Badge><Badge>priority {cur.priority}</Badge></div>
         <Step n={1} title="What is the issue?">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -123,6 +165,8 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
         {a && <Step n={6} title="What benefit can you expect?"><Section label="Expected benefit">{a.expected_benefit}</Section></Step>}
         {a?.analysis && <Details summary={<>Quality check · {a.analysis.confidence} confidence</>}><QualityPanel a={a.analysis} /></Details>}
         <StructuredRec rec={cur} />
+        {cur.competitor_intel && <Details summary="Competitor evidence (all fields)"><IntelBlock ci={cur.competitor_intel} /></Details>}
+        <Details summary="Edit, set priority or assign a page"><EditRec rec={cur} busy={patch.isPending} onSave={(b) => patch.mutate(b)} /></Details>
 
         {a && open && <Step n={7} title="Implementation"><div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
           <div className="mb-2 text-xs font-medium uppercase text-slate-500">Actions</div>
@@ -167,7 +211,7 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Status" hint="“Verified” is set automatically by a later crawl.">
             <Select value={cur.status === "verified" ? "applied" : cur.status} onChange={(e) => patch.mutate({ status: e.target.value })}>
-              {STATUSES.filter((s) => s !== "verified").map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}</Select></Field>
+              {STATUSES.filter((s) => s !== "verified").map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</Select></Field>
           <Field label="Notes"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== cur.notes && patch.mutate({ notes })} /></Field>
         </div>
         </div>
@@ -213,7 +257,7 @@ function RecCard({ r, onOpen }: { r: Rec; onOpen: () => void }) {
               <span className="text-sm font-semibold tabular-nums text-ink dark:text-slate-100">{r.priority}</span></div>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">Impact {r.impact} · effort {r.difficulty}</div>
-          <div className="flex flex-col items-end gap-0.5"><Badge tone={STATUS_TONE[r.status]}>{titleCase(r.status)}</Badge>
+          <div className="flex flex-col items-end gap-0.5"><Badge tone={STATUS_TONE[r.status]}>{statusLabel(r.status)}</Badge>
             {r.detected_fixed && r.status !== "verified" && <span className="text-[11px] text-slate-500">issue no longer detected</span>}</div>
         </div>
       </button>
@@ -266,7 +310,7 @@ export default function Recommendations() {
       {list.isLoading ? <><SkeletonCards count={5} className="lg:grid-cols-5" /><Card className="mt-4"><SkeletonRows rows={6} /></Card></> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : d && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            <MetricCard label="Total recommendations" icon={<ListChecks />} value={fmtInt(total)} hint={`${fmtInt((byStatus.pending ?? 0) + (byStatus.in_progress ?? 0))} open`} />
+            <MetricCard label="Total recommendations" icon={<ListChecks />} value={fmtInt(total)} hint={`${fmtInt((byStatus.pending ?? 0) + (byStatus.planned ?? 0) + (byStatus.in_progress ?? 0))} open`} />
             <MetricCard label="Critical issues" icon={<AlertOctagon />} value={fmtInt(openSev.critical ?? 0)} tone={openSev.critical ? "bad" : "good"} hint="open" />
             <MetricCard label="High-priority opportunities" icon={<Flame />} value={fmtInt(openSev.high ?? 0)} tone={openSev.high ? "warn" : undefined} hint="open" />
             <MetricCard label="Applied" icon={<Check />} value={fmtInt(byStatus.applied ?? 0)} hint="published, awaiting verification" tooltip="Recommendations you marked as published. Approved changes waiting to be published are listed under Change Monitoring." />
@@ -284,7 +328,7 @@ export default function Recommendations() {
                 <Select aria-label="Category" className="w-auto" value={category} onChange={(e) => reset(() => setCategory(e.target.value))}><option value="">All categories</option>
                   {(d.categories ?? []).map((c: string) => <option key={c} value={c}>{titleCase(c)}</option>)}</Select>
                 <Select aria-label="Status" className="w-auto" value={status} onChange={(e) => reset(() => setStatus(e.target.value))}><option value="">All statuses</option>
-                  {STATUSES.map((s) => <option key={s} value={s}>{titleCase(s)} ({byStatus[s] ?? 0})</option>)}</Select>
+                  {STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)} ({byStatus[s] ?? 0})</option>)}</Select>
                 <Select aria-label="Source" className="w-auto" value={source} onChange={(e) => reset(() => setSource(e.target.value))}><option value="">All sources</option>
                   {SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
                 <Select aria-label="Sort" className="w-auto sm:ml-auto" value={sort} onChange={(e) => reset(() => setSort(e.target.value))}>

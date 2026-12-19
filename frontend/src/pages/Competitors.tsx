@@ -9,6 +9,7 @@ import {
 } from "../components/ui";
 import { CompetitorGaps } from "../components/competitorGaps";
 import { CompetitorFacts, DecisionButtons, InactiveCompetitors, RefreshDiscovery } from "../components/competitorReview";
+import CompetitorIntel from "../components/CompetitorIntel";
 import { api, ApiError, errorMessage } from "../lib/api";
 import { type Job, useJob, useSite } from "../lib/context";
 import { fmtDate, fmtInt, fmtMs, fmtNum, fmtPct, shortUrl } from "../lib/format";
@@ -227,6 +228,7 @@ export default function Competitors() {
 
       <div className="space-y-3">
         {pdfError && <ErrorBox error={pdfError} />}
+        <CompetitorIntel siteId={site.id} />
         {q.isLoading ? <Card><Spinner /></Card> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : data && (
           <>
             {(data.notes ?? []).length > 0 && (

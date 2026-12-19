@@ -58,7 +58,7 @@ async def run_agent(site_id: int, body: AgentRunIn | None = None, user: User = D
         raise HTTPException(400, "Run a crawl first: the agent analyses the latest completed audit.")
     counts = agent.sync_recommendations(db, site.id, crawl)
     db.commit()
-    top = list(db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.status.in_(("pending", "in_progress")))
+    top = list(db.scalars(select(Recommendation).where(Recommendation.site_id == site.id, Recommendation.status.in_(("pending", "planned", "in_progress")))
                           .order_by(Recommendation.priority.desc(), Recommendation.id).limit(15)))
     out: dict[str, Any] = {"crawl_id": crawl.id, "score": site_health.headline(crawl), "health": site_health.summary(crawl), "sync": counts,
                            "summary": None, "summary_error": None, "top": rec_full(db, top[:5])}
@@ -113,6 +113,11 @@ def list_recommendations(site_id: int, status: str | None = None, severity: str 
 class RecPatch(BaseModel):
     status: str | None = None
     notes: str | None = Field(None, max_length=4000)
+    title: str | None = Field(None, min_length=3, max_length=200)
+    fix: str | None = Field(None, max_length=4000)
+    priority: int | None = Field(None, ge=0, le=100)
+    severity: Literal["critical", "high", "medium", "low"] | None = None
+    assigned_page: str | None = Field(None, max_length=2048)  # "" clears it
 
 
 @router.patch("/recommendations/{rec_id}")
@@ -125,6 +130,9 @@ def update_recommendation(rec_id: int, body: RecPatch, user: User = Depends(curr
             raise HTTPException(422, str(exc)) from exc
     if body.notes is not None:
         rec.notes = body.notes
+    if body.assigned_page and not body.assigned_page.startswith(("http://", "https://")):
+        raise HTTPException(422, "The assigned page must be a full URL (https://…).")
+    agent.edit(rec, body.model_dump(include={"title", "fix", "priority", "severity", "assigned_page"}, exclude_none=True), user.id)
     db.commit()
     return rec_full(db, [rec])[0]
 
@@ -180,7 +188,7 @@ async def draft_change(rec_id: int, body: DraftIn | None = None, user: User = De
         from .page_reports import GenerateIn, generate_for
 
         head = (rec.related_keywords or [None])[0]
-        res = await generate_for(db, user, site, GenerateIn(url=rec.url, element=body.element or "title", target_query=head, rec_id=rec.id,
+        res = await generate_for(db, user, site, GenerateIn(url=(rec.details or {}).get("assigned_page") or rec.url, element=body.element or "title", target_query=head, rec_id=rec.id,
                                                             note=body.note, provider=body.provider, model=body.model))
         return {**res, "change": res["changes"][0] if res["changes"] else None, "recommendation": rec_full(db, [rec])[0]}
     if rec.rule_id in actions.TEXT_ELEMENT:
@@ -382,7 +390,7 @@ def qrm_dashboard(user: User = Depends(current_user), db: Session = Depends(get_
     if not trend:  # no Site Health v2 audit yet: the main trend is the legacy v1 series (each point carries its version)
         trend, legacy_trend = legacy_trend, []
     recs_by_status = dict(db.execute(select(Recommendation.status, func.count()).where(Recommendation.site_id.in_(ids)).group_by(Recommendation.status)).all()) if ids else {}
-    top = db.scalars(select(Recommendation).where(Recommendation.site_id.in_(ids), Recommendation.status.in_(("pending", "in_progress"))).order_by(Recommendation.priority.desc()).limit(6)).all() if ids else []
+    top = db.scalars(select(Recommendation).where(Recommendation.site_id.in_(ids), Recommendation.status.in_(("pending", "planned", "in_progress"))).order_by(Recommendation.priority.desc()).limit(6)).all() if ids else []
     recent = db.scalars(select(Crawl).where(Crawl.site_id.in_(ids), Crawl.competitor_id.is_(None)).order_by(Crawl.id.desc()).limit(8)).all() if ids else []
     mons = db.scalars(select(Monitor).where(Monitor.site_id.in_(ids), Monitor.kind == "audit")).all() if ids else []
     competitors = sum(len(comp_active(db, i)) for i in ids)

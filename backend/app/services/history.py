@@ -140,7 +140,7 @@ def compare(db: Session, site_id: int, days: int, baseline_id: int | None = None
     verified_now = db.scalar(select(func.count()).select_from(Recommendation).where(Recommendation.site_id == site_id, Recommendation.status == "verified",
                                                                                     Recommendation.verified_crawl_id == cur.id))
     detected_unconfirmed = db.scalar(select(func.count()).select_from(Recommendation).where(
-        Recommendation.site_id == site_id, Recommendation.detected_fixed.is_(True), Recommendation.status.in_(("pending", "in_progress"))))
+        Recommendation.site_id == site_id, Recommendation.detected_fixed.is_(True), Recommendation.status.in_(("pending", "planned", "in_progress"))))
     return {
         "available": True, "window_days": days, "exact_window": exact,
         "window_note": None if exact else f"No audit is {days} days older than the latest one yet; comparing with the oldest available audit instead.",

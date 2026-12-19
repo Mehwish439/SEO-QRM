@@ -341,6 +341,27 @@ def decide_competitor(site_id: int, competitor_id: int, body: CompetitorDecision
     return {"id": comp.id, **comp_service.review_fields(comp)}
 
 
+class CompetitorClassIn(BaseModel):
+    classification: str | None = Field(None, pattern="^(direct|indirect|related|directory|none)$")
+    service: str | None = Field(None, max_length=120)
+
+
+@router.put("/sites/{site_id}/competitors/{competitor_id}/classification")
+def classify_competitor(site_id: int, competitor_id: int, body: CompetitorClassIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Reclassify a competitor (direct, indirect, related or directory; null clears your choice), as a whole or for one service.
+    A directory is never ranked as a competitor. Later discovery runs keep your choice."""
+    site = get_site_for(db, user, site_id)
+    comp = db.get(Competitor, competitor_id)
+    if comp is None or comp.site_id != site.id:
+        raise HTTPException(404, "Competitor not found")
+    try:
+        comp_service.classify(db, comp, body.classification, user.id, body.service)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    db.commit()
+    return {"id": comp.id, **comp_service.review_fields(comp)}
+
+
 class CompetitorCrawlIn(BaseModel):
     max_urls: int = Field(150, ge=1, le=5000)
 

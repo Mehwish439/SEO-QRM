@@ -224,7 +224,7 @@ def seo_overview(db: Session, owner_id: int, site: Site) -> dict:
                "mixed_versions": len({v for v, _ in scores}) > 1}
 
     pending = db.scalar(select(func.count()).select_from(Recommendation).where(
-        Recommendation.site_id == site.id, Recommendation.category == CONTENT_RULE_CATEGORY, Recommendation.status.in_(("pending", "in_progress"))))
+        Recommendation.site_id == site.id, Recommendation.category == CONTENT_RULE_CATEGORY, Recommendation.status.in_(("pending", "planned", "in_progress"))))
     content_issues = content_pages = None
     if latest:
         content_issues = db.scalar(select(func.count()).select_from(Issue).where(Issue.crawl_id == latest.id, Issue.category == CONTENT_RULE_CATEGORY))

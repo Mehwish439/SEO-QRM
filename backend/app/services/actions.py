@@ -251,6 +251,8 @@ def derive(rec: Recommendation, page: Page | None) -> dict[str, Any]:
 
 def is_page_rec(rec: Recommendation) -> bool:
     """A keyword recommendation about an existing page of this website (not a page to create)."""
+    if (rec.rule_id or "").startswith("ci:"):  # a competitor-intelligence recommendation about an existing page of this website
+        return bool(((rec.details or {}).get("competitor_intel") or {}).get("your_url"))
     return (rec.rule_id or "").startswith("kw:") and (rec.url or "").startswith(("http://", "https://"))
 
 

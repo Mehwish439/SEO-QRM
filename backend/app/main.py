@@ -18,6 +18,7 @@ from .api import (
     ai_providers,
     auth,
     change_monitoring,
+    competitor_intel,
     crawls,
     datasources,
     ga4,
@@ -157,7 +158,7 @@ def create_app() -> FastAPI:
     async def job_limit(_request: Request, exc: JobLimitError):
         return JSONResponse({"detail": str(exc)}, status_code=429, headers={"Retry-After": "30"})
 
-    for r in (auth.router, sites.router, crawls.router, tools.router, integrations.router, ai_providers.router, qrm.router, plugins.router, keyword_agent.router, optimization.router, page_reports.router, ga4.router, datasources.router, wordpress.router, change_monitoring.router, site_profile.router, seo_intel.router):
+    for r in (auth.router, sites.router, crawls.router, tools.router, integrations.router, ai_providers.router, qrm.router, plugins.router, keyword_agent.router, optimization.router, page_reports.router, ga4.router, datasources.router, wordpress.router, change_monitoring.router, site_profile.router, seo_intel.router, competitor_intel.router):
         app.include_router(r, prefix="/api")
 
     @app.get("/api/health", tags=["system"])

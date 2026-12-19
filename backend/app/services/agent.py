@@ -15,8 +15,12 @@ from sqlalchemy.orm import Session
 from ..audit.rules import RULES
 from ..models import Crawl, Issue, Page, Recommendation, utcnow
 
-STATUSES = ("pending", "in_progress", "applied", "verified", "rejected")
-USER_SETTABLE = ("pending", "in_progress", "applied", "rejected")  # "verified" is only ever set by comparing crawls
+STATUSES = ("pending", "planned", "in_progress", "applied", "verified", "rejected")
+USER_SETTABLE = ("pending", "planned", "in_progress", "applied", "rejected")
+# shown as New, Planned, In Progress, Completed (applied; verified once a recrawl confirms it) and Dismissed
+STATUS_LABEL = {"pending": "New", "planned": "Planned", "in_progress": "In Progress", "applied": "Completed", "verified": "Completed (verified)",
+                "rejected": "Dismissed"}
+EDITABLE = ("title", "fix", "priority", "severity")  # the assigned page is kept in details: the URL is part of the row's identity  # "verified" is only ever set by comparing crawls
 BASE_PRIORITY = {"critical": 85, "high": 65, "medium": 40, "low": 15}
 IMPACT = {"critical": "high", "high": "high", "medium": "medium", "low": "low"}
 EASY = {"content", "social", "html", "images", "url"}
@@ -97,12 +101,34 @@ def sync_recommendations(db: Session, site_id: int, crawl: Crawl) -> dict[str, i
 
 def set_status(rec: Recommendation, status: str) -> None:
     if status not in USER_SETTABLE:
-        raise ValueError("Status can be pending, in_progress, applied or rejected. 'verified' is set automatically by a later crawl.")
+        raise ValueError("Status can be pending, planned, in_progress, applied or rejected. 'verified' is set automatically by a later crawl.")
     if status == "applied" and rec.status != "applied":
         rec.applied_at, rec.verification = utcnow(), "awaiting_recrawl"
     if status != "applied" and rec.status in ("applied", "verified"):
         rec.applied_at, rec.verification, rec.verified_crawl_id = None, "", None
     rec.status = status
+
+
+def edit(rec: Recommendation, changes: dict[str, Any], user_id: int) -> None:
+    """The user's edits to a recommendation (title, recommended change, priority, assigned page, severity). The previous values are
+    kept so the change can be reviewed, and edited fields are not overwritten by later runs."""
+    det = dict(rec.details or {})
+    before = dict(det.get("before_edit") or {})
+    log_ = list(det.get("edit_log") or [])
+    edited = set(det.get("edited_fields") or [])
+    for k, v in changes.items():
+        if k not in EDITABLE or v is None or getattr(rec, k) == v:
+            continue
+        before.setdefault(k, getattr(rec, k))
+        log_.append({"field": k, "from": getattr(rec, k), "to": v, "by": user_id, "at": utcnow().isoformat(timespec="seconds")})
+        setattr(rec, k, v)
+        edited.add(k)
+    page = changes.get("assigned_page")
+    if page is not None and page != det.get("assigned_page"):
+        log_.append({"field": "assigned_page", "from": det.get("assigned_page"), "to": page or None, "by": user_id, "at": utcnow().isoformat(timespec="seconds")})
+        det["assigned_page"] = page or None
+    det.update(before_edit=before, edit_log=log_[-30:], edited_fields=sorted(edited))
+    rec.details = det
 
 
 def rec_out(r: Recommendation) -> dict[str, Any]:
@@ -114,7 +140,10 @@ def rec_out(r: Recommendation) -> dict[str, Any]:
             "updated_at": r.updated_at.isoformat(), "source": r.source or "audit", "priority_label": PRIORITY_LABEL.get(r.severity, r.severity.title()),
             "current_situation": r.current_situation, "supporting_data": r.supporting_data or [], "steps": r.steps or [],
             "expected_benefit": r.expected_benefit, "related_keywords": r.related_keywords or [], "related_pages": r.related_pages or [],
-            "confidence": r.confidence, "evidence_source": r.evidence_source or ("Site audit by this platform's crawler" if (r.source or "audit") == "audit" else None)}
+            "confidence": r.confidence, "evidence_source": r.evidence_source or ("Site audit by this platform's crawler" if (r.source or "audit") == "audit" else None),
+            "status_label": STATUS_LABEL.get(r.status, r.status), "assigned_page": (r.details or {}).get("assigned_page"),
+            "edited_fields": (r.details or {}).get("edited_fields") or [], "before_edit": (r.details or {}).get("before_edit") or {},
+            "competitor_intel": (r.details or {}).get("competitor_intel")}
 
 
 def page_context(db: Session, crawl_id: int | None, url: str) -> dict[str, Any]:
@@ -189,7 +218,13 @@ def upsert_findings(db: Session, site_id: int, source: str, findings: list[dict]
             db.add(Recommendation(site_id=site_id, rule_id=key[0], url=key[1], source=source, **values))
             out["created"] += 1
         else:
+            edited = set((rec.details or {}).get("edited_fields") or [])  # the user's own edits survive a rerun
             for k, v in values.items():
+                if k in edited:
+                    continue
+                if k == "details":
+                    keep = {x: (rec.details or {})[x] for x in ("edited_fields", "before_edit", "edit_log", "assigned_page") if x in (rec.details or {})}
+                    v = {**(v or {}), **keep}
                 setattr(rec, k, v)
             out["updated"] += 1
     db.flush()
