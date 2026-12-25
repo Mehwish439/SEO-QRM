@@ -28,16 +28,16 @@ from typing import Any
 from sqlalchemy import text, update
 from sqlalchemy.exc import OperationalError
 
-from .errors import AIAuthError, AIError, AIRateLimitError, AITokenLimitError, AIUnavailableError, redact
+from .errors import AIAuthError, AIError, AIProvidersExhausted, AIRateLimitError, AITokenLimitError, AIUnavailableError, redact
 
 log = logging.getLogger(__name__)
 
 # Version of each task's prompt. Increase a task's number whenever its prompt text or expected output changes, so stored
 # results can be compared by prompt version. Tasks not listed are version 1.
-PROMPT_VERSIONS: dict[str, int] = {"site_profile": 1, "keyword_seeds": 1, "keyword_intent": 1, "keyword_wording": 1, "keyword_summary": 1, "content_brief": 1, "trend_relevance": 1, "seo_diagnosis": 1, "ai_recommendations": 1}
+PROMPT_VERSIONS: dict[str, int] = {"site_profile": 1, "keyword_seeds": 1, "keyword_intent": 1, "keyword_wording": 1, "keyword_summary": 1, "content_brief": 1, "trend_relevance": 1, "seo_diagnosis": 1, "ai_recommendations": 2, "competitor_validation": 1, "content_generation": 1, "page_optimization": 1, "content_brief_ai": 1, "technical_seo_explain": 1, "seo_strategies": 1, "backlink_strategies": 1}
 OUTPUT_LIMIT = 20_000
 FALLBACK_ERRORS = (AIUnavailableError, AIRateLimitError, AIAuthError, AITokenLimitError)
-META_KEYS = ("_task", "_owner_id", "_fallback", "_fallback_error", "_fell_back_from", "_prompt")
+META_KEYS = ("_task", "_owner_id", "_fallback", "_fallbacks", "_fallback_error", "_fell_back_from", "_prompt", "_attempts")
 
 # The last run recorded in this context (an asyncio task and the coroutines it awaits): lets the caller link what it stores
 # (a suggested change, a profile) to the run that produced it.
@@ -203,30 +203,72 @@ def public(cfg: dict) -> dict:
     return {k: v for k, v in cfg.items() if k not in META_KEYS}
 
 
+def _label(provider: str | None) -> str:
+    from .providers import CATALOG
+
+    spec = CATALOG.get(provider or "")
+    return spec.label if spec else str(provider)
+
+
+def _user_key(provider: str | None) -> bool:
+    from .providers import CATALOG
+
+    spec = CATALOG.get(provider or "")
+    return bool(spec and spec.user_configurable)
+
+
 async def complete_recorded(chat, cfg: dict, system: str, prompt: str, max_tokens: int) -> str:
-    """Call the provider through ``chat(cfg, system, prompt, max_tokens=...)``, record the run, and use the fallback if one is
-    attached and the error allows it."""
-    started = datetime.utcnow()
-    try:
-        answer = await chat(public(cfg), system, prompt, max_tokens=max_tokens)
-    except AIError as exc:
-        first = record(cfg, system=system, prompt=prompt, answer=None, error=exc, started=started)
-        fb = cfg.get("_fallback")
-        if not fb or not isinstance(exc, FALLBACK_ERRORS):
-            raise
-        log.info("AI task %s: %s failed (%s); using the configured fallback %s", cfg.get("_task"), cfg.get("provider"), type(exc).__name__, fb.get("provider"))
-        primary = f"{cfg.get('provider')}:{cfg.get('model')}"
-        # From now on this configuration is the fallback's, so the caller's labels and later calls name the provider that answered.
-        task, owner, prompt_id = cfg.get("_task"), cfg.get("_owner_id"), cfg.get("_prompt")
-        cfg.clear()
-        cfg.update({**fb, "_task": task, "_owner_id": owner, "_fell_back_from": primary, **({"_prompt": prompt_id} if prompt_id else {})})
+    """Call the routed provider, record the run, and move along the fallback chain when the error allows it.
+
+    - A provider that is paused (rate limited until its reset time, or its key was rejected) is not called at all.
+    - 429 / 401 / 403 / 5xx / too-large requests switch to the next fallback; any other error (a configuration error such as an unknown
+      model) is raised from the routed provider without switching.
+    - The same system prompt, prompt and output limit go to every provider, so the task and the expected output structure are kept.
+    - When every provider fails, ``AIProvidersExhausted`` names each one and why; nothing is generated in their place."""
+    from . import health
+    from .providers import last_limits
+
+    owner, task, prompt_id = cfg.get("_owner_id"), cfg.get("_task"), cfg.get("_prompt")
+    chain = list(cfg.get("_fallbacks") or ([cfg["_fallback"]] if cfg.get("_fallback") else []))
+    primary = f"{cfg.get('provider')}:{cfg.get('model')}"
+    attempts: list[dict] = []
+    first_uid: str | None = None
+    errors: list[AIError] = []
+    for i, nxt in enumerate([None, *chain]):
+        if nxt is not None:
+            log.info("AI task %s: %s unavailable; trying fallback %s", task, attempts[-1]["provider"], nxt.get("provider"))
+            # From now on this configuration is the fallback's, so the caller's labels and later calls name the provider that answered.
+            cfg.clear()
+            cfg.update({**nxt, "_task": task, "_owner_id": owner, "_fell_back_from": primary, **({"_prompt": prompt_id} if prompt_id else {})})
+        prov, model = cfg.get("provider"), cfg.get("model")
+        paused = health.blocked(owner, prov)
+        if paused:
+            msg = f"{_label(prov)} was not called: {paused['message']}."
+            exc: AIError = AIRateLimitError(msg, paused.get("retry_after")) if paused["reason"] == "rate_limited" else AIAuthError(msg)
+            attempts.append({"provider": prov, "model": model, "outcome": "skipped", "reason": paused["reason"], "message": msg})
+            errors.append(exc)
+            continue
         started = datetime.utcnow()
         try:
             answer = await chat(public(cfg), system, prompt, max_tokens=max_tokens)
-        except AIError as exc2:
-            record(cfg, system=system, prompt=prompt, answer=None, error=exc2, started=started, fallback_of=first["run_uid"])
-            raise AIError(f"{exc} The fallback provider also failed: {exc2}") from exc2
-        record(cfg, system=system, prompt=prompt, answer=answer, error=None, started=started, fallback_of=first["run_uid"])
+        except AIError as exc:
+            info = record(cfg, system=system, prompt=prompt, answer=None, error=exc, started=started, fallback_of=first_uid if i else None)
+            first_uid = first_uid or info["run_uid"]
+            health.record_error(owner, prov, model, exc, _user_key(prov))
+            attempts.append({"provider": prov, "model": model, "outcome": "failed", "reason": type(exc).__name__, "message": str(exc)[:300]})
+            errors.append(exc)
+            if i == 0 and not isinstance(exc, FALLBACK_ERRORS):
+                raise  # a configuration error of the routed provider is reported as is, never hidden behind another provider
+            continue
+        record(cfg, system=system, prompt=prompt, answer=answer, error=None, started=started, fallback_of=first_uid if i else None)
+        health.record_ok(owner, prov, model, "generation", last_limits.get())
+        attempts.append({"provider": prov, "model": model, "outcome": "ok"})
+        cfg["_attempts"] = attempts
         return answer
-    record(cfg, system=system, prompt=prompt, answer=answer, error=None, started=started)
-    return answer
+    if len(errors) == 1:
+        raise errors[0]
+    waits = [getattr(e, "retry_after", None) for e in errors]
+    retry = min(w for w in waits if w) if all(isinstance(e, AIRateLimitError) for e in errors) and any(waits) else None
+    raise AIProvidersExhausted(
+        f"All configured AI providers are unavailable for this task; nothing was generated. {errors[0]} The fallback provider also failed: "
+        + " ".join(str(e) for e in errors[1:]), attempts, retry)

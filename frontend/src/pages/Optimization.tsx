@@ -73,7 +73,7 @@ function Overview({ s, detect, onTab }: { s: Summary; detect: DetectResult | nul
             </ol>
           </Card>
           <Card title="28-day results">
-            {Object.keys(r28).length === 0 ? <p className="text-sm text-slate-500">No published change has been measured yet.</p> : (
+            {Object.keys(r28).length === 0 ? <p className="text-sm text-fg-muted">No published change has been measured yet.</p> : (
               <div className="flex flex-wrap gap-2">{Object.entries(r28).map(([k, v]) => <Badge key={k} tone={VERDICT[k]?.[0] ?? "gray"}>{VERDICT[k]?.[1] ?? titleCase(k)}: {v}</Badge>)}</div>)}
             <div className="mt-2 text-right"><Button size="sm" onClick={() => onTab("results")}>View results</Button></div>
           </Card>
@@ -93,16 +93,16 @@ function Opportunities({ siteId, s, onOpen }: { siteId: number; s: Summary; onOp
     { key: "p", header: "Priority", tooltip: "0-100 from estimated impact, Search Console impressions and confidence", render: (o) => <span className="font-semibold">{o.priority}</span>, align: "right" },
     // The type is shown only when the title does not already start with it.
     { key: "t", header: "Opportunity", render: (o) => <div className="min-w-0 max-w-[36rem]"><div className="truncate font-medium" title={o.title}>{o.title}</div>
-      <div className="truncate text-xs text-slate-500" title={o.url ?? undefined}>{[o.title.startsWith(o.type_label) ? null : o.type_label, o.url ? shortUrl(o.url) : null].filter(Boolean).join(" · ")}</div></div> },
+      <div className="truncate text-xs text-fg-muted" title={o.url ?? undefined}>{[o.title.startsWith(o.type_label) ? null : o.type_label, o.url ? shortUrl(o.url) : null].filter(Boolean).join(" · ")}</div></div> },
     { key: "i", header: "Impact", tooltip: "Estimated", render: (o) => <Badge tone={IMPACT_TONE[o.impact]}>{o.impact}</Badge> },
     { key: "c", header: "Confidence", render: (o) => <span title={o.confidence_reason}>{o.confidence}</span> },
     { key: "d", header: "Difficulty", render: (o) => o.difficulty },
-    { key: "s", header: "Data", render: (o) => <span className="text-xs text-slate-500">{o.data_sources.join(", ")}</span> },
-    { key: "ch", header: "Changes", render: (o) => (o.changes ? <Badge tone="blue">{o.changes}</Badge> : <span className="text-slate-400">–</span>), align: "right" },
+    { key: "s", header: "Data", render: (o) => <span className="text-xs text-fg-muted">{o.data_sources.join(", ")}</span> },
+    { key: "ch", header: "Changes", render: (o) => (o.changes ? <Badge tone="blue">{o.changes}</Badge> : <span className="text-fg-subtle">–</span>), align: "right" },
   ];
   return (
     <Card padded={false}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <SearchInput value={q} onChange={reset(setQ)} placeholder="Search title, URL or query…" />
         <Select className="!h-8 !w-auto text-xs" value={status} onChange={(e) => reset(setStatus)(e.target.value)} aria-label="Status">
           {["open", "dismissed", "resolved", "all"].map((x) => <option key={x} value={x}>{titleCase(x)}</option>)}</Select>
@@ -134,12 +134,12 @@ function Changes({ siteId, s, onOpen }: { siteId: number; s: Summary; onOpen: (i
     { key: "e", header: "Element", render: (c) => <span className="font-medium">{c.element_label}</span> },
     { key: "u", header: "Page", render: (c) => <span className="text-xs">{shortUrl(c.url)}</span> },
     { key: "v", header: "Proposed", render: (c) => <span className="line-clamp-2 max-w-xl text-sm">{c.element === "internal_link" ? `Link “${c.details.anchor}” → ${shortUrl(c.details.target_url)}` : c.proposed_value}</span> },
-    { key: "src", header: "Source", render: (c) => <span className="text-xs text-slate-500">{c.source === "ai" ? "AI" : c.source === "rule" ? "rule" : "user"}</span> },
-    { key: "d", header: "Updated", render: (c) => <span className="text-xs text-slate-500" title={fmtDateTime(c.updated_at)}>{timeAgo(c.updated_at)}</span> },
+    { key: "src", header: "Source", render: (c) => <span className="text-xs text-fg-muted">{c.source === "ai" ? "AI" : c.source === "rule" ? "rule" : "user"}</span> },
+    { key: "d", header: "Updated", render: (c) => <span className="text-xs text-fg-muted" title={fmtDateTime(c.updated_at)}>{timeAgo(c.updated_at)}</span> },
   ];
   return (
     <Card padded={false}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3 dark:border-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
         {CHANGE_GROUPS.map((x) => {
           const n = x.statuses === "all" ? s.changes.total : sum(counts, x.statuses.split(","));
           return <Button key={x.id} size="sm" variant={group === x.id ? "primary" : "secondary"} onClick={() => { setGroup(x.id); setPage(1); }}>{x.label} ({n})</Button>;
@@ -180,11 +180,11 @@ function Results({ siteId, onOpen }: { siteId: number; onOpen: (id: number) => v
           <Card key={c.id} title={<button className="text-left hover:underline" onClick={() => onOpen(c.id)}>{c.element_label} · change #{c.id}</button> as any}
             description={<span>Published {c.applied_at ? c.applied_at.slice(0, 10) : "–"} · measured page <Url href={c.measured_url} /></span>} actions={<StatusBadge status={c.status} />}>
             <div className="mb-2 grid gap-2 text-xs md:grid-cols-2">
-              <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800"><b>Control (before):</b> <span className="break-words">{c.original_value ?? "Not available"}</span></div>
+              <div className="rounded-lg bg-surface-2 p-2"><b>Control (before):</b> <span className="break-words">{c.original_value ?? "Not available"}</span></div>
               <div className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950/30"><b>Variant (after):</b> <span className="break-words">{c.proposed_value}</span></div></div>
-            <p className="mb-1 text-xs text-slate-500">Monitored before/after comparison on the same page: not a randomised A/B test. No winner is declared until both periods have enough data.
+            <p className="mb-1 text-xs text-fg-muted">Monitored before/after comparison on the same page: not a randomised A/B test. No winner is declared until both periods have enough data.
               {c.details?.verification ? ` Live-page check: ${String((c.details.verification as { status: string }).status).replace("_", " ")}.` : " Not yet verified on the live page."}</p>
-            {c.measurements?.length ? <MeasurementTable measurements={c.measurements} /> : <p className="text-sm text-slate-500">Not measured yet: press “Measure now”.</p>}
+            {c.measurements?.length ? <MeasurementTable measurements={c.measurements} /> : <p className="text-sm text-fg-muted">Not measured yet: press “Measure now”.</p>}
           </Card>))}
     </div>
   );
@@ -201,8 +201,8 @@ function Log({ siteId }: { siteId: number }) {
         { key: "t", header: "When", render: (r) => <span className="text-xs">{fmtDateTime(r.created_at)}</span> },
         { key: "e", header: "Item", render: (r) => `${r.entity} #${r.entity_id}` },
         { key: "a", header: "Action", render: (r) => (r.action === "status" ? `${STATUS_LABEL[r.from_status] ?? r.from_status} → ${STATUS_LABEL[r.to_status] ?? r.to_status}` : titleCase(r.action)) },
-        { key: "n", header: "Note", render: (r) => <span className="text-xs text-slate-500">{r.note}</span> },
-        { key: "u", header: "By", render: (r) => <span className="text-xs text-slate-500">{r.user_id ? "user" : "system"}</span> },
+        { key: "n", header: "Note", render: (r) => <span className="text-xs text-fg-muted">{r.note}</span> },
+        { key: "u", header: "By", render: (r) => <span className="text-xs text-fg-muted">{r.user_id ? "user" : "system"}</span> },
       ]} empty={<EmptyState title="Nothing logged yet" />} />
       <div className="p-3"><Pagination page={page} perPage={100} total={q.data!.total} onPage={setPage} /></div>
     </Card>

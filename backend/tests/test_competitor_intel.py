@@ -179,3 +179,83 @@ def test_competitor_refresh_schedule_is_per_project(client, fixture_site):
     other = new_user(client, "ci-sched-other@example.com")
     assert client.get(f"/api/sites/{sid}/competitors/schedule", headers=other).status_code == 404
     assert client.put(f"/api/sites/{sid}/competitors/schedule", headers=h, json={"days": 0}).json()["next"] is None
+
+
+# per-company intelligence: offerings, comparison, keyword evidence and ranked opportunities, all with their pages ------------------
+def test_company_intelligence_compares_offerings_with_evidence(client, fixture_site):
+    h, sid, cid, _b = _setup(client, fixture_site, "ci-company@example.com")
+    rep = client.get(f"/api/sites/{sid}/competitor-intelligence", headers=h).json()
+    co = next(c for c in rep["companies"] if c["id"] == cid)
+    assert co["source"]["kind"] == "crawl" and co["source"]["pages_analyzed"] == 3
+    names = {s["name"] for s in co["services"]}
+    assert {"Video Production", "Web Design Services"} <= names and all(s["url"] and s["confidence"] for s in co["services"])
+    cmp_ = co["comparison"]
+    assert any(x["service"] == "Web Design Services" and "Web Design" in x["yours"] and x["your_page"]["url"].endswith("/web-design/") for x in cmp_["shared"])
+    vp = next(x for x in cmp_["they_offer_you_dont"] if x["name"] == "Video Production")
+    assert vp["url"] == f"https://{RIVAL}/video-production/"
+    kws = {k["keyword"]: k for k in co["keyword_evidence"]}
+    assert kws["web design in springfield"]["position"] == 2 and kws["web design in springfield"]["data_kind"] == "serp_observed"
+    assert kws["seo in springfield"]["your_position"] == 1
+    # nothing invented: no traffic, volume or backlink figures on the company
+    assert not {"traffic", "search_volume", "backlinks", "domain_authority"} & set(co)
+    assert "never estimated" in co["completeness"]["note"]
+    opp = {(o["type"], o["title"]): o for o in rep["opportunities"]}
+    new = opp[("new_offering", "Video Production")]
+    assert new["evidence"] == [f"https://{RIVAL}/video-production/"] and "only if you offer it" in new["note"] and new["priority"]
+    kw = opp[("keyword", "web design in springfield")]
+    assert kw["competitors"] == ["Rival Studio"] and RIVAL in kw["evidence"][0]
+    assert ("keyword", "seo in springfield") not in opp  # you are above the competitor there
+
+
+def test_articles_are_never_services_and_page_kinds_use_paths():
+    def pg(url, title, h1=""):
+        return {"url": url, "title": title, "h1": h1}
+    assert intel.page_kind(pg("https://x.test/blog/seo-tips", "10 SEO tips for 2026"))[0] == "content"
+    assert intel.page_kind(pg("https://x.test/what-is-ppc", "What is PPC management?"))[0] == "content"
+    assert intel.page_kind(pg("https://x.test/services/ppc-management", "PPC Management | X")) == ("service", "high")
+    assert intel.page_kind(pg("https://x.test/industries/healthcare", "Healthcare marketing"))[0] == "industry"
+    assert intel.page_kind(pg("https://x.test/shopify-development", "Shopify Development | X")) == ("service", "medium")
+    assert intel.page_kind(pg("https://x.test/contact", "Contact us"))[0] == "other"
+
+
+def test_competitor_intelligence_needs_no_business_profile(client, fixture_site):
+    h, sid, _b, _crawl = _make_site(client, fixture_site, "ci-noprofile@example.com")
+    rep = client.get(f"/api/sites/{sid}/competitor-intelligence", headers=h).json()
+    assert rep["services_source"] in ("website", "none") and rep["companies"] == [] and rep["opportunities"] == []
+    if rep["services_source"] == "website":
+        assert rep["services"] and all(s["origin"] == "website" for s in rep["services"])
+
+
+def test_city_landing_pages_and_archives_are_not_offerings():
+    own = ("chicago", "bloomingdale", "il")
+
+    def pg(url, title):
+        return {"url": url, "title": title, "h1": "", "inlinks": 1, "pagerank": 0.1, "meta_description": True, "meta_length": 100, "words": 500, "h2": 2}
+    pages = [pg("https://x.test/services/ppc-management/", "PPC Management | X"), pg("https://x.test/colorado-springs-seo/", "Colorado Springs SEO Services"),
+             pg("https://x.test/bloomingdale-fl-seo/", "Bloomingdale SEO Services"), pg("https://x.test/services/chicago-seo/", "Chicago SEO Services"),
+             pg("https://x.test/category/seo/", "Category Archives: SEO"), pg("https://x.test/services/paid-social/", "PAID SOCIAL ADVERTISING")]
+    offs = intel.offerings(pages, own)
+    services = {v["name"] for v in offs["service"].values()}
+    assert services == {"PPC Management", "Chicago SEO Services", "Paid Social Advertising"}  # caps tidied; your market's city page kept
+    assert {v["name"] for v in offs["location"].values()} == {"Colorado Springs SEO Services", "Bloomingdale SEO Services"}  # FL, not your IL
+    assert intel.tidy("AI SEARCH OPTIMIZATION") == "AI Search Optimization"
+
+
+def test_marketing_headlines_are_not_used_as_offering_names():
+    def pg(url, title, h1):
+        return {"url": url, "title": title, "h1": h1}
+    assert intel._label(pg("https://x.test/services/custom", "Custom Website Design | M2E", "Custom Website DesignDesigned Around Your Brand.")) == "Custom Website Design"
+    assert intel._label(pg("https://x.test/web-design/", "Web Design Company | X", "A Web Design Company That Delivers Results")) == "Web Design Company"
+    assert intel._label(pg("https://x.test/services/ecommerce/", "Ecommerce | X", "eCommerce Web Design")) == "eCommerce Web Design"
+    assert intel._match({"name": "Web Design", "key": frozenset({"web", "design"})}, {"name": "Website Design", "key": frozenset({"website", "design"})})
+
+
+def test_town_pages_in_your_own_state_are_location_pages():
+    own = ("chicago", "bloomingdale", "il")
+
+    def pg(url, title):
+        return {"url": url, "title": title, "h1": ""}
+    assert intel.names_place(pg("https://x.test/services/dm-des-plaines-il/", "Digital Marketing Des Plaines IL"), own)
+    assert intel.names_place(pg("https://x.test/services/dm-naperville-il/", "Digital Marketing Services in Naperville, IL"), own)
+    assert not intel.names_place(pg("https://x.test/services/b2b-seo-chicago/", "B2B SEO Agency Chicago"), own)
+    assert not intel.names_place(pg("https://x.test/services/ppc/", "PPC"), own)

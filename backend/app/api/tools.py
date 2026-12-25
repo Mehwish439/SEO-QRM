@@ -230,6 +230,21 @@ def _site_domain(site) -> str:
     return registrable_domain(urlsplit(site.url).hostname or site.domain or "")
 
 
+def _serp_market(db: Session, site, country: str) -> dict | None:
+    """The selected project's target SEO market for result relevance, only when the search is for that market's country
+    (a deliberate search in another country is not filtered by this project's cities)."""
+    from ..services import market as market_service
+    from ..services import site_profile
+
+    prof = site_profile.current(db, site.id)
+    m = market_service.resolve(db, site, profile=prof.profile if prof is not None else None)
+    if m["country"] != country:
+        return None
+    return {"places": m["places"], "region": m.get("region"), "region_name": m.get("region_name"), "country": m["country"],
+            "country_name": m["country_name"], "lang": m["lang"], "label": m["label"], "source": m["country_source"],
+            "key": market_service.cache_key(m)}
+
+
 def _crawl_record(db: Session, crawl, page: Page) -> dict:
     """The target page as stored by the latest crawl, in the same shape as a live fetch (used only when the live fetch fails)."""
     data = page.data or {}
@@ -262,6 +277,50 @@ def _site_pages(db: Session, site) -> list[dict]:
 @router.get("/serp/providers")
 def serp_providers(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     return {"configured": get_setting(db, "serp").get("provider", "none"), "providers": serp.PROVIDERS}
+
+
+@router.get("/serp/health")
+async def serp_health(test: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Which search provider is configured, where its URL comes from, its recent request statistics and, with test=true, a live check
+    (SearXNG: /healthz, then one real JSON search). Never returns API keys."""
+    from ..config import get_settings
+    from ..services import readiness
+
+    cfg = get_setting(db, "serp")
+    provider = cfg.get("provider", "none")
+    out: dict = {"provider": provider, "label": serp.PROVIDERS.get(provider), "configured": provider != "none",
+                 "stats": serp.health(provider) if provider != "none" else None, "status": "untested" if provider != "none" else "not_configured"}
+    cool = serp.cooling_down(provider) if provider != "none" else None
+    out["paused"] = {"seconds": round(cool[0]), "reason": cool[1]} if cool else None
+    if provider == "searxng":
+        out.update(url=cfg.get("searxng_url"), url_source=cfg.get("searxng_url_source"), timeout_seconds=get_settings().searxng_timeout)
+        if test:
+            out.update(await readiness.searxng_health(cfg.get("searxng_url") or ""))
+    elif test and provider != "none":
+        out["detail"] = "Live checks are only run for SearXNG; paid API providers are not called just to test them."
+    return out
+
+
+@router.get("/serp/engines")
+async def serp_engines(test: bool = False, engines: str | None = Query(None, max_length=400),
+                       user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """SearXNG engine health. Without test: what this server process has seen per engine (working / blocked / failing).
+    With test=true: each enabled general web engine (or the comma-separated ``engines``) is asked alone with a neutral query,
+    and the real outcome per engine is returned (results, or CAPTCHA / rate limit / access denied / suspended / timeout ...)."""
+    cfg = get_setting(db, "serp")
+    provider = cfg.get("provider", "none")
+    if provider != "searxng":
+        return {"provider": provider, "available": False,
+                "detail": "Engine checks apply to SearXNG only." if provider != "none" else "No search provider is configured (Settings > Search)."}
+    out: dict = {"provider": provider, "available": True, "url": cfg.get("searxng_url")}
+    if test:
+        try:
+            out["check"] = await serp.probe_engines(cfg, engines=[e.strip() for e in (engines or "").split(",") if e.strip()] or None)
+        except serp.SerpError as exc:
+            out["check"] = {"usable": False, "error": str(exc), "error_kind": exc.kind, "engines": []}
+    seen = serp.health("searxng")  # read after the check, so it includes the outcomes just measured
+    out["seen"] = {"engines": seen["engines"], "working": seen["working_engines"], "blocked": seen["blocked_engines"], "scope": seen["scope"]}
+    return out
 
 
 @router.get("/serp/pages")
@@ -300,6 +359,7 @@ async def serp_analyze(body: SerpIn, user: User = Depends(current_user), db: Ses
         raise HTTPException(422, f"The target page must be on the selected website ({site_domain}). {my_url} is not.")
     raw_features: dict = {}
     collected_at = None
+    market = _serp_market(db, site, body.country.lower()) if site else None
     if body.urls:
         results = [{"position": i + 1, "url": checked_url(u), "title": "", "snippet": "", "source": "manual"} for i, u in enumerate(body.urls)]
         results, dup = serp.clean_results(results, 20)
@@ -308,7 +368,8 @@ async def serp_analyze(body: SerpIn, user: User = Depends(current_user), db: Ses
         features: list[str] = []
     else:
         try:
-            found = await serp.search(get_setting(db, "serp"), body.keyword, body.country.lower(), body.lang)
+            key = (market or {}).get("key")
+            found = await serp.search(get_setting(db, "serp"), body.keyword, body.country.lower(), body.lang, **({"market_key": key} if key else {}))
         except serp.SerpError as exc:
             raise HTTPException(400, str(exc)) from exc
         results, features, raw_features, collected_at = found["results"], found["features"], found["raw_features"], found["collected_at"]
@@ -336,8 +397,12 @@ async def serp_analyze(body: SerpIn, user: User = Depends(current_user), db: Ses
                 status = {"source": "none", "message": f"Could not analyse the target page: {why} It was not replaced by another page."}
     out = serp.analyse(body.keyword, results, pages, features, my_url, site_domain=site_domain, mine=mine, target_status=status,
                        provider=provider, raw_features=raw_features, search_ok=True, collected_at=collected_at,
-                       site_pages=_site_pages(db, site) if site and my_url else None)
+                       site_pages=_site_pages(db, site) if site and my_url else None, market=market)
     out["source"] = source
+    if not body.urls:
+        source.update(rejected_results=found.get("rejected_results") or [], engines_failed=found.get("engines_failed") or [],
+                      partial=bool(found.get("partial")))
+    out["target_market"] = {k: market[k] for k in ("label", "places", "country", "source")} if market else None
     out["query"] = {"keyword": body.keyword, "country": body.country.lower(), "lang": body.lang, "site_id": site.id if site else None, "target_url": my_url}
     out["feature_note"] = "SERP features are only those the provider reports; 'not supported' means unknown, not absent."
     if body.save:

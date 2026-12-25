@@ -2,21 +2,165 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================================================================
+   Design tokens. Colours are space-separated RGB channels so Tailwind's opacity modifiers keep working (bg-brand-600/10).
+   Scales are shared by both themes; the semantic tokens below them switch with the .dark class on <html>.
+   ========================================================================================================================== */
 @layer base {
+  :root {
+    /* Neutral: navy-tinted slate (text, borders, quiet surfaces). */
+    --slate-50: 248 250 252;  --slate-100: 241 245 249; --slate-200: 226 232 240; --slate-300: 203 213 225; --slate-400: 148 163 184;
+    --slate-500: 100 116 139; --slate-600: 71 85 105;   --slate-700: 51 65 85;    --slate-800: 30 41 59;    --slate-900: 15 23 42;
+    --slate-950: 2 6 23;
+    /* Primary: indigo (primary actions, links, active navigation, focus). White text on 600 is 6.3:1. */
+    --brand-50: 238 242 255;  --brand-100: 224 231 255; --brand-200: 199 210 254; --brand-300: 165 180 252; --brand-400: 129 140 248;
+    --brand-500: 99 102 241;  --brand-600: 79 70 229;   --brand-700: 67 56 202;   --brand-800: 55 48 163;   --brand-900: 49 46 129;
+    --brand-950: 30 27 75;
+    /* Teal: analytics, growth and positive change. */
+    --accent-50: 240 253 250; --accent-100: 204 251 241; --accent-200: 153 246 228; --accent-300: 94 234 212; --accent-400: 45 212 191;
+    --accent-500: 20 184 166; --accent-600: 13 148 136;  --accent-700: 15 118 110;  --accent-800: 17 94 89;   --accent-900: 19 78 74;
+    /* Status: success, warning, danger. Reserved for meaning; never used as decoration. */
+    --emerald-50: 236 253 245; --emerald-100: 209 250 229; --emerald-200: 167 243 208; --emerald-300: 110 231 183; --emerald-400: 52 211 153;
+    --emerald-500: 16 185 129; --emerald-600: 5 150 105;   --emerald-700: 4 120 87;    --emerald-800: 6 95 70;     --emerald-900: 6 78 59;
+    --emerald-950: 2 44 34;
+    --amber-50: 255 251 235;  --amber-100: 254 243 199; --amber-200: 253 230 138; --amber-300: 252 211 77;  --amber-400: 251 191 36;
+    --amber-500: 245 158 11;  --amber-600: 217 119 6;   --amber-700: 180 83 9;    --amber-800: 146 64 14;   --amber-900: 120 53 15;
+    --amber-950: 69 26 3;
+    --red-50: 254 242 242;    --red-100: 254 226 226;   --red-200: 254 202 202;   --red-300: 252 165 165;   --red-400: 248 113 113;
+    --red-500: 239 68 68;     --red-600: 220 38 38;     --red-700: 185 28 28;     --red-800: 153 27 27;     --red-900: 127 29 29;
+    --red-950: 69 10 10;
+    --navy-700: 30 58 138;    --navy-800: 30 47 107;    --navy-900: 26 42 94;     --navy-950: 23 37 84;
+
+    /* Feature accents. Each page sets data-accent (see lib/pageIdentity.tsx); the "tint" utilities (bg-tint-50, text-tint-600 …)
+       then resolve to that feature's hue. Used sparingly: page icon, section markers, metric hairlines, active tabs, row hover. */
+    --indigo-50: 238 242 255; --indigo-100: 224 231 255; --indigo-200: 199 210 254; --indigo-300: 165 180 252; --indigo-400: 129 140 248; --indigo-500: 99 102 241; --indigo-600: 79 70 229; --indigo-700: 67 56 202;
+    --blue-50: 239 246 255;   --blue-100: 219 234 254;   --blue-200: 191 219 254;   --blue-300: 147 197 253;   --blue-400: 96 165 250;   --blue-500: 59 130 246;  --blue-600: 37 99 235;  --blue-700: 29 78 216;
+    --cyan-50: 236 254 255;   --cyan-100: 207 250 254;   --cyan-200: 165 243 252;   --cyan-300: 103 232 249;   --cyan-400: 34 211 238;   --cyan-500: 6 182 212;   --cyan-600: 8 145 178;  --cyan-700: 14 116 144;
+    --teal-50: 240 253 250;   --teal-100: 204 251 241;   --teal-200: 153 246 228;   --teal-300: 94 234 212;    --teal-400: 45 212 191;   --teal-500: 20 184 166;  --teal-600: 13 148 136; --teal-700: 15 118 110;
+    --violet-50: 245 243 255; --violet-100: 237 233 254; --violet-200: 221 214 254; --violet-300: 196 181 253; --violet-400: 167 139 250; --violet-500: 139 92 246; --violet-600: 124 58 237; --violet-700: 109 40 217;
+    --green-50: 236 253 245;  --green-100: 209 250 229;  --green-200: 167 243 208;  --green-300: 110 231 183;  --green-400: 52 211 153;  --green-500: 16 185 129; --green-600: 5 150 105;  --green-700: 4 120 87;
+
+    /* Semantic tokens: light theme. */
+    --canvas: 244 246 251;
+    --surface: 255 255 255;
+    --surface-2: 248 250 253;
+    --surface-3: 238 242 248;
+    --fg: 15 23 42;
+    --fg-muted: 82 96 122;
+    --fg-subtle: 134 148 172;
+    --line: 226 231 240;
+    --line-strong: 203 211 225;
+    --inverse: 15 23 42;
+    --inverse-fg: 241 245 249;
+    --ring: 79 70 229;
+
+    /* Navigation rail: deep navy in both themes. */
+    --nav-bg: 13 20 40;
+    --nav-line: 30 41 66;
+    --nav-fg: 226 232 240;
+    --nav-fg-muted: 158 172 199;
+    --nav-fg-subtle: 104 120 152;
+
+    --radius-sm: 5px;
+    --radius-md: 7px;
+    --radius-lg: 10px;
+    --radius-xl: 14px;
+
+    --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05), 0 0 0 0 transparent;
+    --shadow-raised: 0 6px 16px -4px rgb(15 23 42 / 0.10), 0 2px 4px -2px rgb(15 23 42 / 0.05);
+    --shadow-overlay: 0 20px 44px -10px rgb(15 23 42 / 0.24), 0 4px 12px -4px rgb(15 23 42 / 0.10);
+
+    --chart-grid: 230 235 243;
+    --chart-axis: 134 148 172;
+
+    color-scheme: light;
+  }
+
+  /* Accent sets: one feature hue per page or navigation item. */
+  [data-accent], :root { --tint-50: var(--indigo-50); --tint-100: var(--indigo-100); --tint-200: var(--indigo-200); --tint-300: var(--indigo-300); --tint-400: var(--indigo-400); --tint-500: var(--indigo-500); --tint-600: var(--indigo-600); --tint-700: var(--indigo-700); }
+  [data-accent="blue"] { --tint-50: var(--blue-50); --tint-100: var(--blue-100); --tint-200: var(--blue-200); --tint-300: var(--blue-300); --tint-400: var(--blue-400); --tint-500: var(--blue-500); --tint-600: var(--blue-600); --tint-700: var(--blue-700); }
+  [data-accent="cyan"] { --tint-50: var(--cyan-50); --tint-100: var(--cyan-100); --tint-200: var(--cyan-200); --tint-300: var(--cyan-300); --tint-400: var(--cyan-400); --tint-500: var(--cyan-500); --tint-600: var(--cyan-600); --tint-700: var(--cyan-700); }
+  [data-accent="teal"] { --tint-50: var(--teal-50); --tint-100: var(--teal-100); --tint-200: var(--teal-200); --tint-300: var(--teal-300); --tint-400: var(--teal-400); --tint-500: var(--teal-500); --tint-600: var(--teal-600); --tint-700: var(--teal-700); }
+  [data-accent="violet"] { --tint-50: var(--violet-50); --tint-100: var(--violet-100); --tint-200: var(--violet-200); --tint-300: var(--violet-300); --tint-400: var(--violet-400); --tint-500: var(--violet-500); --tint-600: var(--violet-600); --tint-700: var(--violet-700); }
+  [data-accent="green"] { --tint-50: var(--green-50); --tint-100: var(--green-100); --tint-200: var(--green-200); --tint-300: var(--green-300); --tint-400: var(--green-400); --tint-500: var(--green-500); --tint-600: var(--green-600); --tint-700: var(--green-700); }
+
+  .dark {
+    /* Deep navy surfaces, stepped so cards, tables and inputs separate clearly. */
+    --canvas: 8 12 24;
+    --surface: 14 20 37;
+    --surface-2: 18 26 46;
+    --surface-3: 27 37 62;
+    --fg: 231 236 246;
+    --fg-muted: 152 165 192;
+    --fg-subtle: 106 121 152;
+    --line: 31 42 68;
+    --line-strong: 48 62 96;
+    --inverse: 231 236 246;
+    --inverse-fg: 15 23 42;
+    --ring: 129 140 248;
+
+    --nav-bg: 6 10 21;
+    --nav-line: 24 33 56;
+
+    --shadow-card: 0 0 0 0 transparent;
+    --shadow-raised: 0 10px 28px -8px rgb(0 0 0 / 0.6);
+    --shadow-overlay: 0 24px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.05);
+
+    --chart-grid: 31 42 68;
+    --chart-axis: 106 121 152;
+
+    color-scheme: dark;
+  }
+
   html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
-  body { @apply bg-slate-50 font-sans text-ink dark:bg-slate-950 dark:text-slate-100; font-feature-settings: "cv11", "ss01"; }
-  ::selection { @apply bg-brand-100 text-brand-900 dark:bg-brand-800 dark:text-white; }
-  :focus-visible { @apply outline-none ring-2 ring-brand-500/60 ring-offset-1 ring-offset-white dark:ring-offset-slate-900; }
+  body { @apply bg-canvas font-sans text-[14px] text-fg; font-feature-settings: "cv11", "ss01", "ss03"; }
+  h1, h2, h3, h4 { letter-spacing: -0.011em; }
+  ::selection { @apply bg-brand-500/20 text-fg; }
+  :focus-visible { @apply outline-none ring-2 ring-focus/60 ring-offset-1 ring-offset-surface; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { @apply rounded-full border-2 border-solid border-transparent bg-slate-300 bg-clip-padding dark:bg-slate-700; }
-  .recharts-text { @apply fill-slate-500 dark:fill-slate-400; }
-  .recharts-cartesian-grid line { stroke: #e2e8f0; }
-  .dark .recharts-cartesian-grid line { stroke: #1e293b; }
-  .recharts-legend-item-text { @apply text-slate-600 dark:text-slate-300; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-slate-400 dark:bg-slate-600; }
+  * { scrollbar-color: rgb(var(--line-strong)) transparent; }
+
+  /* Native form controls follow the theme (checkboxes, radios, range, date pickers). */
+  input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: rgb(var(--brand-600)); }
+  input::placeholder, textarea::placeholder { color: rgb(var(--fg-subtle)); }
+  select option { background: rgb(var(--surface)); color: rgb(var(--fg)); }
+
+  /* Charts (recharts): theme-aware grid, axes, legends and tooltips wherever a chart is drawn. */
+  .recharts-text { fill: rgb(var(--chart-axis)); font-size: 11px; }
+  .recharts-cartesian-grid line { stroke: rgb(var(--chart-grid)) !important; }
+  .recharts-cartesian-axis-line, .recharts-cartesian-axis-tick-line { stroke: rgb(var(--line)) !important; }
+  .recharts-legend-item-text { color: rgb(var(--fg-muted)) !important; font-size: 12px; }
+  .recharts-default-tooltip {
+    background: rgb(var(--inverse)) !important; border: 0 !important; border-radius: var(--radius-md) !important;
+    color: rgb(var(--inverse-fg)) !important; box-shadow: var(--shadow-overlay); font-size: 12px; padding: 6px 10px !important;
+    white-space: normal !important;
+  }
+  .recharts-default-tooltip .recharts-tooltip-label { color: rgb(var(--inverse-fg) / 0.75) !important; }
+  .recharts-default-tooltip .recharts-tooltip-item { color: rgb(var(--inverse-fg)) !important; }
   /* Long labels (keywords, URLs) must wrap inside the tooltip instead of widening the page on small screens. */
   .recharts-tooltip-wrapper { max-width: min(320px, 85vw); }
-  .recharts-default-tooltip { white-space: normal !important; }
+  .recharts-tooltip-cursor { fill: rgb(var(--slate-500) / 0.08); }
+  /* Dark theme: charts keep one categorical order (ui.tsx chartColors) and step each hue up for the navy surface. CSS beats SVG
+     presentation attributes in every browser, so pages that pass the light hex still draw the dark step. */
+  .dark [fill="#4f46e5"] { fill: #818cf8; } .dark [stroke="#4f46e5"] { stroke: #818cf8; } .dark [stop-color="#4f46e5"] { stop-color: #818cf8; }
+  .dark [fill="#0d9488"] { fill: #2dd4bf; } .dark [stroke="#0d9488"] { stroke: #2dd4bf; } .dark [stop-color="#0d9488"] { stop-color: #2dd4bf; }
+  .dark [fill="#7c3aed"] { fill: #a78bfa; } .dark [stroke="#7c3aed"] { stroke: #a78bfa; } .dark [stop-color="#7c3aed"] { stop-color: #a78bfa; }
+  .dark [fill="#db2777"] { fill: #f472b6; } .dark [stroke="#db2777"] { stroke: #f472b6; } .dark [stop-color="#db2777"] { stop-color: #f472b6; }
+  .dark [fill="#0284c7"] { fill: #38bdf8; } .dark [stroke="#0284c7"] { stroke: #38bdf8; } .dark [stop-color="#0284c7"] { stop-color: #38bdf8; }
+  .dark [fill="#d97706"] { fill: #fbbf24; } .dark [stroke="#d97706"] { stroke: #fbbf24; } .dark [stop-color="#d97706"] { stop-color: #fbbf24; }
+  .dark [fill="#64748b"] { fill: #94a3b8; } .dark [stroke="#64748b"] { stroke: #94a3b8; } .dark [stop-color="#64748b"] { stop-color: #94a3b8; }
+  .dark [fill="#dc2626"] { fill: #f87171; } .dark [stroke="#dc2626"] { stroke: #f87171; }
+  /* Status colours used by distribution charts (2xx / 3xx / 4xx / 5xx, indexability). */
+  .dark [fill="#16a34a"] { fill: #4ade80; } .dark [stroke="#16a34a"] { stroke: #4ade80; }
+  .dark [fill="#ca8a04"] { fill: #facc15; } .dark [stroke="#ca8a04"] { stroke: #facc15; }
+  .dark [fill="#ea580c"] { fill: #fb923c; } .dark [stroke="#ea580c"] { stroke: #fb923c; }
+  .dark [fill="#991b1b"] { fill: #fca5a5; } .dark [stroke="#991b1b"] { stroke: #fca5a5; }
+  .dark [fill="#9333ea"] { fill: #c084fc; } .dark [stroke="#9333ea"] { stroke: #c084fc; }
+  .dark [fill="#0891b2"] { fill: #22d3ee; } .dark [stroke="#0891b2"] { stroke: #22d3ee; }
+
   /* Respect the operating-system "reduce motion" setting everywhere. */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
@@ -25,15 +169,43 @@
 
 @layer components {
   /* Rendered Markdown from the optional AI layer */
-  .prose-ai h1, .prose-ai h2, .prose-ai h3 { @apply mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100; }
+  .prose-ai h1, .prose-ai h2, .prose-ai h3 { @apply mb-1 mt-4 font-semibold text-fg; }
+  .prose-ai h1 { @apply text-base; }
+  .prose-ai h2, .prose-ai h3 { @apply text-sm; }
   .prose-ai p { @apply my-2; }
   .prose-ai ul { @apply my-2 list-disc pl-5; }
   .prose-ai ol { @apply my-2 list-decimal pl-5; }
-  .prose-ai code { @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-xs dark:bg-slate-800; }
-  .prose-ai pre { @apply my-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100; }
+  .prose-ai li { @apply my-0.5; }
+  .prose-ai a { @apply text-brand-700 underline-offset-2 hover:underline dark:text-brand-300; }
+  .prose-ai code { @apply rounded bg-surface-3 px-1 py-0.5 font-mono text-xs; }
+  .prose-ai pre { @apply my-2 overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100 dark:bg-slate-950; }
+  .prose-ai table { @apply my-2 w-full text-xs; }
+  .prose-ai th, .prose-ai td { @apply border-b border-line px-2 py-1 text-left; }
   /* Loading placeholder with a subtle moving highlight. */
-  .skeleton { @apply relative overflow-hidden rounded-md bg-slate-200/80 dark:bg-slate-800; }
+  .skeleton { @apply relative overflow-hidden rounded-md bg-surface-3; }
   .skeleton::after { content: ""; @apply absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/50 to-transparent dark:via-white/5; animation: shimmer 1.4s infinite; }
+  /* Shared surface for panels built directly in pages: same look as <Card>. */
+  .panel { @apply rounded-xl border border-line bg-surface shadow-card; }
+}
+
+@layer utilities {
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
 }
 
 @keyframes shimmer { 100% { transform: translateX(100%); } }
+
+/* Native <select> with a theme-neutral chevron (the OS arrow looks out of place in dark mode). */
+@layer components {
+  .field-select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b93a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 0.5rem center; background-size: 14px;
+  }
+}
+
+/* A card inside a card is a sub-group, not a new layer: flat, no shadow, slightly tighter corners. */
+@layer components {
+  .ui-card .ui-card { box-shadow: none; border-radius: var(--radius-lg); }
+  .ui-card .ui-card > header { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+}

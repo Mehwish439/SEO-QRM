@@ -28,10 +28,10 @@ function ObjectLine({ item, base }: { item: Record<string, any>; base?: string }
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
       {isUrl(url) ? <Url href={url} label={shortUrl(url, base)} /> : url ? <span className="break-all">{String(url)}</span> : null}
       {(item.status != null || !!item.error) && <StatusCode code={item.status ?? null} error={item.error} />}
-      {item.status == null && item.error && <span className="text-xs text-slate-500 dark:text-slate-400">{String(item.error)}</span>}
+      {item.status == null && item.error && <span className="text-xs text-fg-muted">{String(item.error)}</span>}
       {rest.map(([k, v]) => (
-        <span key={k} className="text-xs text-slate-500 dark:text-slate-400">
-          {label(k).toLowerCase()}: <span className="text-slate-700 dark:text-slate-300">{Array.isArray(v) ? v.map(String).join("; ") : typeof v === "object" ? Object.values(v).map(String).join(", ") : scalar(k, v, base)}</span>
+        <span key={k} className="text-xs text-fg-muted">
+          {label(k).toLowerCase()}: <span className="text-fg">{Array.isArray(v) ? v.map(String).join("; ") : typeof v === "object" ? Object.values(v).map(String).join(", ") : scalar(k, v, base)}</span>
         </span>
       ))}
     </span>
@@ -45,7 +45,7 @@ function ListValue({ k, items, base }: { k: string; items: any[]; base?: string 
       <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5">
         {items.map((c, i) => (
           <span key={i} className="inline-flex items-center gap-1">
-            {i > 0 && <ArrowRight className="h-3 w-3 shrink-0 text-slate-400" />}
+            {i > 0 && <ArrowRight className="h-3 w-3 shrink-0 text-fg-subtle" />}
             {isUrl(c) ? <Url href={c} label={shortUrl(c, base)} /> : String(c)}
           </span>
         ))}
@@ -76,12 +76,12 @@ function ListValue({ k, items, base }: { k: string; items: any[]; base?: string 
 export function Verification({ v }: { v: Record<string, any> }) {
   const first = v.first_attempt ?? {};
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-muted">
       <span>first attempt</span><StatusCode code={first.status ?? null} error={first.error} />
       {first.at && <span>{fmtDateTime(first.at)}</span>}
-      <ArrowRight className="h-3 w-3 text-slate-400" />
+      <ArrowRight className="h-3 w-3 text-fg-subtle" />
       <span>{v.recheck}{v.rechecked_at ? ` (${fmtDateTime(v.rechecked_at)})` : ""}</span>
-      {v.result && <><ArrowRight className="h-3 w-3 text-slate-400" /><span className="font-medium">{titleCase(String(v.result))}</span></>}
+      {v.result && <><ArrowRight className="h-3 w-3 text-fg-subtle" /><span className="font-medium">{titleCase(String(v.result))}</span></>}
     </span>
   );
 }
@@ -89,18 +89,18 @@ export function Verification({ v }: { v: Record<string, any> }) {
 /** Readable rendering of an issue's `details` object. Never prints raw JSON. */
 export function IssueDetails({ details, base }: { details: Record<string, any> | null | undefined; base?: string }) {
   const entries = Object.entries(details ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length));
-  if (!entries.length) return <span className="text-slate-400">–</span>;
+  if (!entries.length) return <span className="text-fg-subtle">–</span>;
   // a `count` next to the list it counts is noise
   const hasList = entries.some(([, v]) => Array.isArray(v));
   return (
     <div className="max-w-[36rem] space-y-1 whitespace-normal break-words text-sm">
       {entries.filter(([k]) => !(k === "count" && hasList)).map(([k, v]) => (
         <div key={k}>
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label(k)}{Array.isArray(v) && v.length > 1 ? ` (${v.length})` : ""}: </span>
+          <span className="text-xs font-medium text-fg-muted">{label(k)}{Array.isArray(v) && v.length > 1 ? ` (${v.length})` : ""}: </span>
           {k === "verification" && v && typeof v === "object" ? <Verification v={v} />
             : Array.isArray(v) ? <ListValue k={k} items={v} base={base} />
             : typeof v === "object" ? <ObjectLine item={v} base={base} />
-            : <span className="text-slate-800 dark:text-slate-200">{scalar(k, v, base)}</span>}
+            : <span className="text-fg">{scalar(k, v, base)}</span>}
         </div>
       ))}
     </div>
@@ -115,14 +115,14 @@ export function AiResult({ run, title = "AI suggestion" }: { run: { data?: any; 
   return (
     <Card title={title} description={[run.data.provider, run.data.model].filter(Boolean).join(" · ") || undefined}>
       <AiText text={run.data.output} />
-      {run.data.grounding && <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{run.data.grounding}</p>}
+      {run.data.grounding && <p className="mt-3 border-t border-line pt-2 text-xs text-fg-muted">{run.data.grounding}</p>}
     </Card>
   );
 }
 
 /* ------------------------------------------------------------------ page */
 const backLink = (
-  <Link to="/audit" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
+  <Link to="/audit" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-fg-muted hover:text-fg">
     <ArrowLeft className="h-4 w-4" /> Back to Site Audit
   </Link>
 );
@@ -164,8 +164,8 @@ export default function IssueDetail() {
         actions={<Button icon={<Sparkles className="h-4 w-4" />} loading={ai.isPending} onClick={() => ai.mutate()} title="Optional. Needs an AI provider configured in Settings.">Explain with AI</Button>} />
       <div className="space-y-3">
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <Card title="Why it matters"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.description}</p></Card>
-          <Card title="How to fix"><p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">{rule.fix}</p>
+          <Card title="Why it matters"><p className="text-sm leading-relaxed text-fg">{rule.description}</p></Card>
+          <Card title="How to fix"><p className="text-sm leading-relaxed text-fg">{rule.fix}</p>
             {rule.scope !== "site" && <Link to="/recommendations" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
               Current and suggested version for each page, with approval: Recommendations <ArrowRight className="h-3 w-3" /></Link>}</Card>
         </div>

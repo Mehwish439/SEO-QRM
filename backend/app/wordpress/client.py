@@ -220,6 +220,16 @@ class WpClient:
             raise WPError("Unexpected answer from WordPress for this page.", "api")
         return data
 
+    async def create_item(self, wp_type: str, body: dict[str, Any]) -> dict:
+        """Create a NEW page or post, always as an unpublished draft. Any other status is refused before anything is sent: new content
+        goes live only when a person publishes it in WordPress admin. Existing items are never touched by this call."""
+        if body.get("status", "draft") != "draft" or "id" in body:
+            raise WPError("New content is only ever created as an unpublished WordPress draft.", "validation")
+        data = await self.post_json(f"/wp/v2/{TYPE_ENDPOINT[wp_type]}", {**body, "status": "draft"})
+        if not isinstance(data, dict) or data.get("id") is None:
+            raise WPError("WordPress did not confirm the new draft.", "api")
+        return data
+
     async def update_item(self, wp_type: str, wp_id: int, body: dict[str, Any]) -> dict:
         if "status" in body:
             raise WPError("Publishing never changes a page's publication status.", "validation")

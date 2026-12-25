@@ -9,6 +9,9 @@ import {
 } from "../components/keywordResearch";
 import { ComparisonTable, DistChart, GapsTab, ProvenanceTable, SummaryPanel, distributions } from "../components/keywordInsights";
 import { EvidenceSummary, KeywordEvidence } from "../components/keywordEvidence";
+import { DiscoveryOutcome } from "../components/discoveryInputs";
+import { ResearchStatus } from "../components/researchStatus";
+import { OfferAnalysis } from "../components/competitorReview";
 import { Badge, Button, Card, Details, EmptyState, ErrorBox, Field, Input, Notice, PageHeader, ProgressBar, Select, Spinner, StatStrip, Tabs, AiText } from "../components/ui";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
@@ -35,6 +38,7 @@ type Provider = { key: string; name: string; state: string; ready: boolean; deta
 const STATE_LABEL: Record<string, string> = { configured: "Configured, not tested", temporarily_unavailable: "Temporarily unavailable", failed: "Failed",
   not_configured: "Not configured", stale: "Stale" };
 const fmtWhen = (iso: string) => String(iso).slice(0, 16).replace("T", " ");
+const SOURCE_TONE: Record<string, string> = { failed: "red", temporarily_unavailable: "amber", stale: "amber", configured: "gray", not_configured: "gray" };
 const INTENT_OPTIONS: [string, string][] = [["informational", "Informational"], ["commercial_investigation", "Commercial investigation"], ["transactional", "Transactional"],
   ["local_commercial", "Local commercial"], ["navigational", "Navigational"], ["branded", "Branded"]];
 const MAPPING: Record<string, string> = { improve: "Improve the existing page", create: "Create a new page", consolidate: "Choose one of your competing pages",
@@ -92,24 +96,39 @@ export default function AiKeywords() {
       <PageHeader icon={<TrendingUpIcon />} title="AI Keywords & Trends" description={<>What your customers search for, and what to do about it · no keywords needed{report?.location && <> · <LocationLine location={report.location.name} language={report.language?.name} /></>} · <Link className="underline" to="/strategy">SEO Strategy</Link></>} />
       <div className="space-y-3">
         {adsReturn && <Notice tone="success">Google Ads connected. Click “Test with real data” to see what Google returns.</Notice>}
+        <ResearchStatus siteId={site.id} />
         <Details key={setupOpen ? "open" : "closed"} defaultOpen={setupOpen}
-          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-          summary={<span className="text-sm font-semibold text-slate-900 dark:text-slate-100">Step 1: Data sources{setup.data && <span className="ml-2 font-normal text-slate-500">{ready} of {checks.length} ready</span>}</span>}>
-        <div className="grid gap-3 xl:grid-cols-2">
-          <Card title="What is ready" description="Only a crawl is required; each missing item means less data">
+          className="rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-sm"
+          summary={<span className="text-sm font-semibold text-fg">Step 1: Data sources{setup.data && <span className="ml-2 font-normal text-fg-muted">{ready} of {checks.length} ready</span>}</span>}>
+        <div className="mt-2 space-y-3">
+          <Card title="What is ready" description="Only a crawl is required; each missing item means less data"
+            actions={<div className="flex flex-wrap gap-2">
+              <Button size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} loading={setup.isFetching} onClick={() => setup.refetch()}>Check again</Button>
+              {providers && <Button size="sm" variant="ghost" loading={liveTest.isPending} onClick={() => liveTest.mutate()}>Test autocomplete now</Button>}</div>}>
             {setup.isLoading && <Spinner label="Checking…" />}
             {setup.error && <ErrorBox error={setup.error} onRetry={() => setup.refetch()} />}
-            <ul className="space-y-1.5">{checks.map(({ name, value, ok, state, provider }) =>
-              <li key={name} className="text-sm"><span className={ok ? "text-emerald-600" : state === "failed" ? "text-red-600" : "text-amber-600"}>
-                {ok ? "✓ Available" : state ? `! ${STATE_LABEL[state] ?? state}` : "! Needs setup"}</span> <b>{name}</b>
-                <div className="break-words text-xs text-slate-500">{value}</div>
-                {provider && (provider.last_success || provider.last_data_at || provider.last_check) && <div className="text-[11px] text-slate-500">
-                  {provider.last_check && <>Checked {fmtWhen(provider.last_check)}</>}{provider.last_success && <> · last success {fmtWhen(provider.last_success)}</>}
-                  {provider.last_data_at && <> · data from {fmtWhen(provider.last_data_at)}</>}</div>}
-                {provider?.action && !ok && <div className="text-[11px] text-amber-700 dark:text-amber-300">{provider.action}</div>}</li>)}</ul>
-            <div className="mt-2 flex gap-2">
-              <Button size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} loading={setup.isFetching} onClick={() => setup.refetch()}>Check again</Button>
-              {providers && <Button size="sm" variant="ghost" loading={liveTest.isPending} onClick={() => liveTest.mutate()}>Test autocomplete now</Button>}</div>
+            {checks.length > 0 && <div className="mb-2.5 flex items-center gap-2.5" data-testid="sources-progress">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuemin={0} aria-valuemax={checks.length} aria-valuenow={ready}
+                aria-label="Data sources ready"><div className="h-full rounded-full bg-emerald-500 dark:bg-emerald-400" style={{ width: `${(ready / checks.length) * 100}%` }} /></div>
+              <span className="shrink-0 text-xs tabular-nums text-fg-muted">{ready} / {checks.length} ready</span></div>}
+            <ul className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3" data-testid="data-sources">
+              {[...checks].sort((a, b) => Number(a.ok) - Number(b.ok)).map(({ name, value, ok, state, provider }) => {
+                const [tone, label] = ok ? ["green", "Available"] : state ? [SOURCE_TONE[state] ?? "amber", STATE_LABEL[state] ?? state] : ["amber", "Needs setup"];
+                return (
+                  <li key={name} className={`min-w-0 rounded-lg border px-2.5 py-2 ${ok ? "border-line bg-surface" : "border-amber-200 bg-amber-50/40 dark:border-amber-500/25 dark:bg-amber-500/[0.06]"}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 break-words text-[13px] font-medium leading-snug text-fg">{name}</span>
+                      <span className="shrink-0"><Badge tone={tone}>{label}</Badge></span>
+                    </div>
+                    <p className="mt-0.5 break-words text-xs text-fg-muted">{value}</p>
+                    {provider && (provider.last_success || provider.last_data_at || provider.last_check) && <p className="mt-0.5 break-words text-[11px] text-fg-subtle">
+                      {[provider.last_check && `Checked ${fmtWhen(provider.last_check)}`, provider.last_success && `last success ${fmtWhen(provider.last_success)}`,
+                        provider.last_data_at && `data from ${fmtWhen(provider.last_data_at)}`].filter(Boolean)
+                        .map((t, i) => <Fragment key={i}>{i > 0 && " · "}<span className="whitespace-nowrap">{t}</span></Fragment>)}</p>}
+                    {provider?.action && !ok && <p className="mt-1 break-words text-[11px] font-medium text-amber-700 dark:text-amber-300">What to do: {provider.action}</p>}
+                  </li>);
+              })}
+            </ul>
           </Card>
           <GoogleAdsPanel siteId={site.id} onChange={() => setup.refetch()} />
         </div>
@@ -126,7 +145,7 @@ export default function AiKeywords() {
             <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /> Use AI</label>
             <Button variant="primary" icon={<Play className="h-4 w-4" />} loading={start.isPending} disabled={busy} onClick={() => start.mutate()}>Start AI Keyword Research</Button>
           </div>
-          <p className="mt-2 text-xs text-slate-500" data-testid="ai-privacy">{useAi
+          <p className="mt-2 text-xs text-fg-muted" data-testid="ai-privacy">{useAi
             ? "With AI on, your Business Profile summary (or, without a profile, page URLs, titles and descriptions), the market and the keyword list are sent to the AI provider set for this task. Untick “Use AI” to keep everything on this server."
             : "AI is off: nothing is sent to an AI provider; intent labels and wording are rule-based."}</p>
           {scheduled && <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{scheduled}</p>}
@@ -184,7 +203,7 @@ function MarketPicker({ siteId }: { siteId: number }) {
       {found && !found.available && <p className="text-xs text-amber-700">{found.reason}</p>}
       {found?.available && <div className="flex flex-wrap gap-1">{found.locations.length ? found.locations.map((l: any) =>
         <Button key={l.id} size="sm" onClick={() => save.mutate(body({ location: l }))}>{l.canonical_name ?? l.name} ({l.type})</Button>) : <span className="text-xs">No match from Google.</span>}</div>}
-      <p className="text-xs text-slate-500">Researching <b>{mk.label}</b> · {mk.language_name}. Country: {mk.country_source}; language: {mk.lang_source}.
+      <p className="text-xs text-fg-muted">Researching <b>{mk.label}</b> · {mk.language_name}. Country: {mk.country_source}; language: {mk.lang_source}.
         {mk.assumed && <span className="text-amber-700"> No evidence for the market: choose it here.</span>}</p>
       {save.error && <ErrorBox error={save.error} />}
     </div>
@@ -228,27 +247,27 @@ function GoogleAdsPanel({ siteId, onChange }: { siteId: number; onChange: () => 
           <Button icon={<Link2 className="h-4 w-4" />} disabled={s.missing.length > 0} loading={test.isPending} onClick={() => test.mutate()}>Test with real data</Button>
         </div>
         {connect.error && <ErrorBox error={connect.error} />}
-        <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+        <div className="rounded-lg border border-line p-3">
           <div className="mb-1 font-medium">Or sign in with a service account</div>
-          <p className="mb-2 text-xs text-slate-500">Instead of “Connect Google Ads”. Enter the full path of the service account JSON key file on the computer that runs QRM. The file stays where it is; only its path is saved, for your account. When set, it is used instead of the browser connection.</p>
+          <p className="mb-2 text-xs text-fg-muted">Instead of “Connect Google Ads”. Enter the full path of the service account JSON key file on the computer that runs QRM. The file stays where it is; only its path is saved, for your account. When set, it is used instead of the browser connection.</p>
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); saveKey.mutate(keyFile); }}>
             <Field label="Key file path" className="min-w-[16rem] flex-1"><Input value={keyFile} onChange={(e) => setKeyFile(e.target.value)} disabled={!s.can_set_key_file}
               placeholder="C:\keys\qrm-google-ads.json" aria-label="Service account key file path" /></Field>
             <Button type="submit" disabled={!s.can_set_key_file || !keyFile.trim()} loading={saveKey.isPending && saveKey.variables !== ""}>Save key file</Button>
             {s.service_account_file_saved && <Button disabled={!s.can_set_key_file} loading={saveKey.isPending && saveKey.variables === ""} onClick={() => { setKeyFile(""); saveKey.mutate(""); }}>Remove</Button>}
           </form>
-          {!s.can_set_key_file && <p className="mt-1 text-xs text-slate-500">Only the administrator can set a key file, because it reads a file on the server.</p>}
+          {!s.can_set_key_file && <p className="mt-1 text-xs text-fg-muted">Only the administrator can set a key file, because it reads a file on the server.</p>}
           {saveKey.error && <ErrorBox error={saveKey.error} />}
           {sa && (sa.valid
             ? <p className="mt-2 text-xs">Using service account <b>{sa.client_email}</b>{sa.source === "environment" ? " (from GOOGLE_ADS_SERVICE_ACCOUNT_FILE)" : ""}. Add this email as a user in Google Ads (Admin → Access and security) if you have not yet.</p>
             : <Notice tone="warn">{sa.problem}</Notice>)}
         </div>
-        {s.missing.length > 0 && <p className="text-xs text-slate-500">Still needed: {s.missing.join("; ")}.</p>}
+        {s.missing.length > 0 && <p className="text-xs text-fg-muted">Still needed: {s.missing.join("; ")}.</p>}
         {test.data && <AdsTestResult r={test.data} />}
         {test.error && <ErrorBox error={test.error} />}
-        <details className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800">
+        <details className="rounded-lg border border-line p-2 text-xs">
           <summary className="cursor-pointer font-medium">What Google Cloud needs (once)</summary>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-slate-600 dark:text-slate-300">
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-fg-muted">
             <li>Enable the <b>Google Ads API</b> in the same Google Cloud project as your Search Console OAuth client.</li>
             <li>On the OAuth consent screen, add the scope <code>https://www.googleapis.com/auth/adwords</code>.</li>
             <li>While the app is in <b>Testing</b>, add your Gmail address as a test user. (Google then expires the connection after 7 days; reconnect here when that happens.)</li>
@@ -271,7 +290,7 @@ function AdsTestResult({ r }: { r: any }) {
       <p className="mb-1 font-medium">Google returned {int(c.keywords)} keyword ideas for {r.location.short} ({r.language.name}), API {r.api_version}, {String(r.retrieved_at).slice(0, 16).replace("T", " ")}.</p>
       {r.location_check?.canonical_name && <p className="mb-1">Location confirmed by Google: {r.location_check.canonical_name} (ID {r.location_check.id}).</p>}
       <ul className="grid grid-cols-2 gap-x-4">{rows.map(([k, v]) => <li key={k}>{k}: <b>{int(v)}</b> of {int(c.keywords)}</li>)}</ul>
-      <p className="mt-1 text-slate-500">Seeds used: {r.seeds.join(", ")}</p>
+      <p className="mt-1 text-fg-muted">Seeds used: {r.seeds.join(", ")}</p>
     </div>
   );
 }
@@ -335,12 +354,12 @@ function Overview({ report, go }: { report: any; go: (t: Tab) => void }) {
       </Card>}
       <div className="grid gap-3 xl:grid-cols-2">
         <Card title="Do these first" actions={<Button size="sm" variant="ghost" onClick={() => go("keywords")}>All keywords</Button>}>
-          {first.length === 0 ? <p className="text-sm text-slate-500">No high-priority keywords. Connect Google Ads and Search Console for measured demand, then run again.</p> :
+          {first.length === 0 ? <p className="text-sm text-fg-muted">No high-priority keywords. Connect Google Ads and Search Console for measured demand, then run again.</p> :
             <ul className="space-y-1.5 text-sm">{first.map((k) => <li key={k.keyword} className="flex flex-wrap items-center gap-2"><b>{k.keyword}</b><IntentBadge intent={k.intent} by={k.intent_by} />
-              <span className="text-slate-500">{ACTIONS[k.action] ?? k.action}</span><span className="ml-auto text-xs">{k.volume !== null && k.volume !== undefined ? `${int(k.volume)} searches/month` : `searches: ${NA}`}</span></li>)}</ul>}
+              <span className="text-fg-muted">{ACTIONS[k.action] ?? k.action}</span><span className="ml-auto text-xs">{k.volume !== null && k.volume !== undefined ? `${int(k.volume)} searches/month` : `searches: ${NA}`}</span></li>)}</ul>}
         </Card>
         <Card title={<Label help={HELP.volume}>Most searched keywords (Google Ads, {report.location?.short ?? "project market"})</Label>}>
-          {topVol.length === 0 ? <p className="text-sm text-slate-500">{NA}: Google Ads returned no search volumes for this report. See the source line above for the reason.</p> :
+          {topVol.length === 0 ? <p className="text-sm text-fg-muted">{NA}: Google Ads returned no search volumes for this report. See the source line above for the reason.</p> :
             <div className="h-64" role="img" aria-label="Most searched keywords"><ResponsiveContainer width="100%" height="100%">
               <BarChart data={topVol.map((k) => ({ name: k.keyword, searches: k.volume }))} layout="vertical" margin={{ left: 8, right: 16 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} /><XAxis type="number" tick={{ fontSize: 10 }} /><YAxis type="category" dataKey="name" width={170} tick={{ fontSize: 10 }} />
@@ -356,11 +375,11 @@ function Overview({ report, go }: { report: any; go: (t: Tab) => void }) {
       {comps.length > 0 && <Card title="Competitors: searches where they were seen (sample)">
         <div className="h-56" role="img" aria-label="Competitor keyword overlap"><ResponsiveContainer width="100%" height="100%">
           <BarChart data={comps} layout="vertical" margin={{ left: 8, right: 16 }}>
-            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" /><XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="rgb(var(--chart-grid))" /><XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
             <YAxis type="category" dataKey="name" width={170} tick={{ fontSize: 10 }} />
             <ChartTooltip formatter={(v: number) => [int(v), "keywords where they appear"]} /><Bar dataKey="keywords" fill="#4f46e5" radius={[0, 4, 4, 0]} maxBarSize={24} />
           </BarChart></ResponsiveContainer></div>
-        <p className="text-xs text-slate-500">Seen in this research's search-result sample; not their traffic or volumes.</p>
+        <p className="text-xs text-fg-muted">Seen in this research's search-result sample; not their traffic or volumes.</p>
       </Card>}
       <EvidenceSummary report={report} />
       <ProvenanceTable rows={report.provenance} />
@@ -395,7 +414,7 @@ function KeywordsTab({ rows }: { rows: any[] }) {
     <Card padded={false}>
       <div className="space-y-3 p-4">
         <div className="flex flex-wrap gap-2">{VIEWS.map(([id, label, test]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}
-          className={`rounded-lg border px-3 py-1.5 text-left text-sm ${view === id ? "border-brand-500 bg-brand-50 dark:bg-brand-900/30" : "border-slate-200 dark:border-slate-800"}`}>
+          className={`rounded-lg border px-3 py-1.5 text-left text-sm ${view === id ? "border-brand-500 bg-brand-50 dark:bg-brand-900/30" : "border-line"}`}>
           <b>{rows.filter(test).length}</b> {label}</button>)}</div>
         <div className="flex flex-wrap items-center gap-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search keywords" aria-label="Search keywords" className="w-48" />
@@ -406,10 +425,10 @@ function KeywordsTab({ rows }: { rows: any[] }) {
           <Select value={vol} onChange={(e) => setVol(e.target.value)} aria-label="Search volume"><option value="">Any search volume data</option><option value="yes">Has Google Ads volume</option><option value="no">No volume data</option></Select>
           <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={local} onChange={(e) => setLocal(e.target.checked)} /> Local searches only</label>
           <Select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
-          <span className="text-xs text-slate-500">{shown.length} shown · “{NA}” sorts last</span>
+          <span className="text-xs text-fg-muted">{shown.length} shown · “{NA}” sorts last</span>
         </div>
       </div>
-      {shown.length === 0 ? <p className="p-4 text-sm text-slate-500">No keywords match. Choose another view above or clear the filters.</p> :
+      {shown.length === 0 ? <p className="p-4 text-sm text-fg-muted">No keywords match. Choose another view above or clear the filters.</p> :
         <div className="overflow-x-auto"><table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900"><tr>
             <th className="p-2 font-medium">Keyword</th><th className="p-2 font-medium">Location</th><th className="p-2 font-medium"><Label help={HELP.priority}>Opportunity</Label></th><th className="p-2 font-medium"><Label help={HELP.intent}>Intent</Label></th>
@@ -421,10 +440,10 @@ function KeywordsTab({ rows }: { rows: any[] }) {
               <td className="p-2 font-medium"><span className="inline-flex items-center gap-1">{open === r.keyword ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}{r.keyword}</span>
                 <div className="mt-0.5 flex flex-wrap gap-1">{r.tier && <Badge title={HELP.tier}>{r.tier}</Badge>}{r.local && <Badge tone="blue">local</Badge>}{r.brand && <Badge>your brand</Badge>}</div></td>
               <td className="p-2 text-xs">{r.local ? show(r.location_name) : `${r.country ?? NA} (${r.location_name ?? NA} data)`}</td>
-              <td className="p-2"><PriorityBadge priority={r.priority} /> <span className="text-xs text-slate-500">{r.score}</span></td>
+              <td className="p-2"><PriorityBadge priority={r.priority} /> <span className="text-xs text-fg-muted">{r.score}</span></td>
               <td className="p-2"><IntentClassBadge r={r} /></td>
               <td className="p-2">{show(r.volume, int)}</td>
-              <td className="p-2">{show(r.competition)}{r.competition_index !== null && r.competition_index !== undefined && <span className="text-xs text-slate-500"> ({r.competition_index}/100)</span>}</td>
+              <td className="p-2">{show(r.competition)}{r.competition_index !== null && r.competition_index !== undefined && <span className="text-xs text-fg-muted"> ({r.competition_index}/100)</span>}</td>
               <td className="p-2">{r.bid_low !== undefined || r.bid_high !== undefined ? (r.bid_low === null && r.bid_high === null ? NA : `${show(r.bid_low, money)} – ${show(r.bid_high, money)}`) : show(r.cpc, money)}</td>
               <td className="p-2">{show(r.difficulty)}</td>
               <td className="p-2 text-xs">{show(r.trend)}</td>
@@ -449,7 +468,7 @@ function KeywordDetails({ r }: { r: any }) {
     return (
       <div className="space-y-3">
         <KeywordEvidence r={r} />
-        {(r.monthly ?? []).length > 0 && <div><div className="text-xs font-medium uppercase text-slate-500">Searches per month (Google Ads)</div><MonthlyChart monthly={r.monthly} /></div>}
+        {(r.monthly ?? []).length > 0 && <div><div className="text-xs font-medium uppercase text-fg-muted">Searches per month (Google Ads)</div><MonthlyChart monthly={r.monthly} /></div>}
         {r.score_detail && <Details summary="How the opportunity score was calculated"><ScoreBreakdown detail={r.score_detail} /></Details>}
       </div>
     );
@@ -472,15 +491,15 @@ function KeywordDetails({ r }: { r: any }) {
         <p><b>Your page:</b> <span className="break-all">{r.target_url ?? "No matching page yet"}</span></p>
         {r.recommended_page && r.recommended_page !== r.target_url && <p><b>Recommended page:</b> <span className="break-all">{r.recommended_page}</span></p>}
         {r.cannibalisation?.length > 0 && <p className="text-xs text-amber-700">Several of your pages compete for this keyword: {r.cannibalisation.join(", ")}</p>}
-        {r.intent_detail && <p className="text-xs"><b>Why this intent:</b> {r.intent_detail.explanation} <span className="text-slate-500">Evidence: {(r.intent_detail.evidence ?? []).map((e: any) => `${e.source}: ${e.signal}`).join("; ")}</span></p>}
+        {r.intent_detail && <p className="text-xs"><b>Why this intent:</b> {r.intent_detail.explanation} <span className="text-fg-muted">Evidence: {(r.intent_detail.evidence ?? []).map((e: any) => `${e.source}: ${e.signal}`).join("; ")}</span></p>}
         {r.mapping && <p className="text-xs" data-testid="mapping"><b>Page decision: {MAPPING[r.mapping.decision] ?? r.mapping.decision}.</b> {r.mapping.reason}{r.mapping.page_source ? ` (page from ${r.mapping.page_source})` : ""}</p>}
-        <p className="text-xs text-slate-500">Found in: {(r.sources ?? []).join(", ")}{r.volume_source ? ` · volume: ${r.volume_source} (${r.location_name ?? "project market"})` : ""}</p>
+        <p className="text-xs text-fg-muted">Found in: {(r.sources ?? []).join(", ")}{r.volume_source ? ` · volume: ${r.volume_source} (${r.location_name ?? "project market"})` : ""}</p>
       </div>
       <div className="space-y-2">
-        <div><div className="text-xs font-medium uppercase text-slate-500">Searches per month, last 12 months (Google Ads)</div><MonthlyChart monthly={r.monthly ?? []} /></div>
-        <div><div className="text-xs font-medium uppercase text-slate-500">Why this score</div>{r.score_detail ? <ScoreBreakdown detail={r.score_detail} /> :
+        <div><div className="text-xs font-medium uppercase text-fg-muted">Searches per month, last 12 months (Google Ads)</div><MonthlyChart monthly={r.monthly ?? []} /></div>
+        <div><div className="text-xs font-medium uppercase text-fg-muted">Why this score</div>{r.score_detail ? <ScoreBreakdown detail={r.score_detail} /> :
           <ul className="list-disc pl-5 text-xs">{(r.why ?? []).map((w: string) => <li key={w}>{w}</li>)}</ul>}</div>
-        {Object.keys(r.competitor_pages ?? {}).length > 0 && <div><div className="text-xs font-medium uppercase text-slate-500">Competitor pages</div>
+        {Object.keys(r.competitor_pages ?? {}).length > 0 && <div><div className="text-xs font-medium uppercase text-fg-muted">Competitor pages</div>
           {Object.entries(r.competitor_pages).map(([d, u]) => <p key={d} className="break-all text-xs">{d}: {String(u)}</p>)}</div>}
       </div>
     </div>
@@ -488,7 +507,7 @@ function KeywordDetails({ r }: { r: any }) {
 }
 
 function Fact({ k, v, kind }: { k: string; v: string; kind: "measured" | "estimate" | "ai" | "unavailable" }) {
-  return <div><dt className="text-xs text-slate-500">{k}</dt><dd className="flex flex-wrap items-center gap-1 font-medium">{v} <SourceBadge kind={kind} /></dd></div>;
+  return <div><dt className="text-xs text-fg-muted">{k}</dt><dd className="flex flex-wrap items-center gap-1 font-medium">{v} <SourceBadge kind={kind} /></dd></div>;
 }
 
 function ClustersTab({ clusters }: { clusters: any[] }) {
@@ -497,17 +516,17 @@ function ClustersTab({ clusters }: { clusters: any[] }) {
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{clusters.map((c) => (
       <Card key={c.label} title={<span className="flex flex-wrap items-center gap-2">{c.label} <PriorityBadge priority={c.priority} /></span>}>
         <dl className="grid grid-cols-2 gap-2 text-sm">
-          <div><dt className="text-xs text-slate-500"><Label help={HELP.volume}>Monthly searches (total)</Label></dt><dd className="font-medium">{show(c.total_volume, int)}</dd>
-            <dd className="text-[11px] text-slate-500">measured for {c.volume_measured_for} of {c.size} keywords</dd></div>
-          <div><dt className="text-xs text-slate-500">Main intent</dt><dd><IntentBadge intent={c.main_intent} /> {c.local && <Badge tone="blue">local</Badge>}</dd></div>
-          <div><dt className="text-xs text-slate-500">Search Console impressions</dt><dd className="font-medium">{int(c.impressions)}</dd></div>
-          <div><dt className="text-xs text-slate-500">Matching page</dt><dd className="break-all text-xs">{c.matching_page ?? "None yet"}</dd></div>
+          <div><dt className="text-xs text-fg-muted"><Label help={HELP.volume}>Monthly searches (total)</Label></dt><dd className="font-medium">{show(c.total_volume, int)}</dd>
+            <dd className="text-[11px] text-fg-muted">measured for {c.volume_measured_for} of {c.size} keywords</dd></div>
+          <div><dt className="text-xs text-fg-muted">Main intent</dt><dd><IntentBadge intent={c.main_intent} /> {c.local && <Badge tone="blue">local</Badge>}</dd></div>
+          <div><dt className="text-xs text-fg-muted">Search Console impressions</dt><dd className="font-medium">{int(c.impressions)}</dd></div>
+          <div><dt className="text-xs text-fg-muted">Matching page</dt><dd className="break-all text-xs">{c.matching_page ?? "None yet"}</dd></div>
         </dl>
         <p className="mt-2 text-sm"><b>Recommended:</b> {c.action}</p>
         {c.page_type && <p className="text-xs"><b>Page type:</b> {c.page_type} · <b>Target:</b> <span className="break-all">{c.target_url}</span></p>}
-        {c.page_note && <p className="text-xs text-slate-500">{c.page_note}</p>}
+        {c.page_note && <p className="text-xs text-fg-muted">{c.page_note}</p>}
         {c.questions?.length > 0 && <p className="text-xs"><b>Questions:</b> {c.questions.join("; ")}</p>}
-        <div className="mt-2 flex flex-wrap gap-1">{c.keywords.slice(0, 8).map((k: string) => <Badge key={k}>{k}</Badge>)}{c.size > 8 && <span className="text-xs text-slate-500">+{c.size - 8} more</span>}</div>
+        <div className="mt-2 flex flex-wrap gap-1">{c.keywords.slice(0, 8).map((k: string) => <Badge key={k}>{k}</Badge>)}{c.size > 8 && <span className="text-xs text-fg-muted">+{c.size - 8} more</span>}</div>
       </Card>))}
     </div>
   );
@@ -515,30 +534,31 @@ function ClustersTab({ clusters }: { clusters: any[] }) {
 
 const PATH_STATUS: Record<string, string> = { ran: "ran", not_ready: "could not run", skipped: "not needed", no_search_provider: "no search provider",
   search_failed: "search results unavailable", failed: "failed" };
-/** Path A (verified profile) and path B (website-detected services + saved market): what each used, or what it is missing. */
+/** The website path (detected services + saved market) and the optional Business Profile path: what each used, or what it is missing. */
 export function DiscoveryPaths({ paths }: { paths: Record<string, any> }) {
   return (
-    <ul className="mt-1 space-y-1 text-xs" data-testid="discovery-paths">{["verified", "provisional"].filter((k) => paths[k]).map((k) => {
+    <ul className="mt-1 space-y-1 text-xs" data-testid="discovery-paths">{["provisional", "verified"].filter((k) => paths[k]).map((k) => {
       const p = paths[k];
       return <li key={k}><b>{p.label}</b>: {PATH_STATUS[p.status] ?? p.status}{p.status === "ran" ? ` · ${p.found} found${p.provisional ? " (provisional)" : ""}` : ""}
         {p.error && <> ({p.error})</>}{p.note && <> · {p.note}</>}
-        {p.status === "ran" && <div className="text-slate-500">Inputs: {(p.inputs?.services ?? []).join(", ") || "none"}{p.market ? ` · market ${p.market}` : ""}</div>}
+        {p.status === "ran" && <div className="text-fg-muted">Inputs: {(p.inputs?.services ?? []).join(", ") || "none"}{p.market ? ` · market ${p.market}` : ""}</div>}
         {p.missing?.length > 0 && <ul className="list-disc pl-5">{p.missing.map((m: string) => <li key={m}>{m}</li>)}</ul>}</li>;
     })}</ul>);
 }
 
 function DiscoveryStatus({ cd }: { cd: any }) {
-  if (cd.status === "needs_profile") return (
-    <Notice tone="warn"><div data-testid="discovery-missing">Competitor discovery did not run.{cd.paths ? " Neither search path has what it needs:" : " It searches only for the business's verified services in its target location, and this information is missing:"}
-      {cd.paths ? <DiscoveryPaths paths={cd.paths} /> : <ul className="mt-1 list-disc pl-5">{cd.missing.map((m: string) => <li key={m}>{m}</li>)}</ul>}
+  if (cd.status === "needs_profile" || cd.status === "needs_input") return (
+    <Notice tone="warn"><div data-testid="discovery-missing">Competitor discovery did not run. It searches for the services detected on your website in your saved target market, and this is missing:
+      <ul className="mt-1 list-disc pl-5">{cd.missing.map((m: string) => <li key={m}>{m}</li>)}</ul>
       {cd.inputs?.ignored_placeholders?.length > 0 && <div className="mt-1 text-xs">Ignored as default website content: {cd.inputs.ignored_placeholders.join(", ")}.</div>}
-      <Link className="text-xs underline" to="/profile">Complete the Business Profile</Link></div></Notice>);
+      <Link className="text-xs underline" to="/competitors">Review the detected services</Link></div></Notice>);
   return (
     <details className="text-sm" data-testid="discovery-status">
-      <summary className="cursor-pointer">Searched in {cd.market ?? "Not available"} for {cd.inputs?.services?.length ?? 0} {cd.provisional ? "detected (not verified)" : "verified"} service(s): {cd.searches_run} searches, {cd.rejected?.length ?? 0} candidates rejected
+      <summary className="cursor-pointer">Searched in {cd.market ?? "Not available"} for {cd.inputs?.services?.length ?? 0} {cd.provisional ? "detected (not confirmed)" : "confirmed"} service(s): {cd.searches_run} searches, {cd.rejected?.length ?? 0} candidates rejected
         {cd.counts && <> · {cd.counts.direct} direct, {cd.counts.related} related{cd.counts.provisional ? `, ${cd.counts.provisional} provisional` : ""}, {cd.counts.directories_excluded} directories excluded</>}</summary>
       {cd.paths && <DiscoveryPaths paths={cd.paths} />}
-      <p className="mt-1 text-xs text-slate-500">{cd.method}</p>
+      <DiscoveryOutcome cd={cd} />
+      <p className="mt-1 text-xs text-fg-muted">{cd.method}</p>
       <div className="mt-1 text-xs">Searches: {(cd.queries ?? []).map((q: any) => q.query).join(" · ") || "none"}</div>
       {cd.rejected?.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{cd.rejected.map((r: any) => <li key={r.domain}>{r.domain}: {r.reason}</li>)}</ul>}
     </details>);
@@ -555,30 +575,37 @@ function CompetitorsTab({ report, exclude, setExclude }: { report: any; exclude:
       {cd && <DiscoveryStatus cd={cd} />}
       <Notice>Competitors are companies whose own website offers services like yours. Directories and “top 10” lists are only used to find companies; they are never competitors. Visibility is the position seen in a sample of searches, not traffic.</Notice>
       {src?.error && <Notice tone="warn">Search results were unavailable ({src.error}). Restart the search provider, then run the research again.</Notice>}
-      {comps.length === 0 ? <EmptyState title="No verified competitors" description={cd?.status === "needs_profile" ? "Competitor discovery needs the Business Profile's verified services and target location (see above)."
-        : src?.error || cd?.error ? "Competitors need search results." : "No company in the search results showed services like yours on its website in your market."} /> :
+      {comps.length === 0 ? <EmptyState title="No verified competitors" description={cd?.status === "needs_profile" || cd?.status === "needs_input" ? "Competitor discovery needs services detected on your website and a saved target market (see above)."
+        : cd?.outcome?.label ?? (src?.error || cd?.error ? "Competitors need search results." : "No company in the search results could be verified on its own website; this does not mean no competitors exist.")} /> :
         <div className="space-y-3">{comps.map((c) => (
-          <Card key={c.domain} title={<span className="flex flex-wrap items-center gap-2">{c.name} <Badge tone={c.type === "Direct" ? "red" : "amber"}>{c.classification === "related" ? "Related" : c.type}</Badge>
-            {c.provisional && <Badge tone="gray" title="Found only from services detected on your website (not verified) and your saved market. Confirm it before relying on it.">Provisional</Badge>}
-            {typeof c.confidence === "number" && <span className="text-xs font-normal text-slate-500">confidence {Math.round(c.confidence * 100)}%</span>}</span>}
+          <Card key={c.domain} title={<span className="flex flex-wrap items-center gap-2">{c.name} <Badge tone={c.type === "Direct" ? "red" : "amber"}>{c.category_label ?? (c.classification === "related" ? "Related" : c.type)}</Badge>
+            {c.geo_confidence && <Badge tone={c.geo_confidence === "high" ? "green" : c.geo_confidence === "medium" ? "amber" : "gray"} title="How sure the location evidence is that it serves your market">location {c.geo_confidence}</Badge>}
+            {c.provisional && <Badge tone="gray" title="Found from services detected on your website that you have not confirmed yet. Confirm them before relying on it.">Provisional</Badge>}
+            {typeof c.confidence === "number" && <span className="text-xs font-normal text-fg-muted">confidence {Math.round(c.confidence * 100)}%</span>}</span>}
             description={<a href={c.website} target="_blank" rel="noreferrer noopener" className="break-all text-brand-700 hover:underline">{c.website}</a>}
             actions={<label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!exclude.includes(c.domain)} onChange={() => toggle(c.domain)} /> Keep as competitor</label>}>
             <dl className="grid gap-3 text-sm md:grid-cols-2">
-              <div><dt className="text-xs text-slate-500">Location</dt><dd>{c.location}</dd></div>
-              <div><dt className="text-xs text-slate-500"><Label help={HELP.visibility}>Visibility (sample)</Label></dt><dd>Seen in {c.visibility.searches_seen} of {c.visibility.searches_checked} searches{c.visibility.average_position !== null ? `, average position ${c.visibility.average_position}` : ""}<div className="text-[11px] text-slate-500">{c.visibility.source}</div></dd></div>
-              <div className="md:col-span-2"><dt className="text-xs text-slate-500">Services in common</dt><dd className="flex flex-wrap gap-1">{c.services_in_common.map((x: string) => <Badge key={x}>{x}</Badge>)}</dd></div>
-              <div className="md:col-span-2"><dt className="text-xs text-slate-500">Why it is a competitor</dt><dd>{c.why}</dd></div>
-              {c.evidence && <div className="md:col-span-2"><dt className="text-xs text-slate-500">Evidence from its website</dt><dd><ul className="list-disc pl-4 text-xs">
+              <div><dt className="text-xs text-fg-muted">Location</dt><dd>{c.location}</dd></div>
+              <div><dt className="text-xs text-fg-muted"><Label help={HELP.visibility}>Visibility (sample)</Label></dt><dd>Seen in {c.visibility.searches_seen} of {c.visibility.searches_checked} searches{c.visibility.average_position !== null ? `, average position ${c.visibility.average_position}` : ""}<div className="text-[11px] text-fg-muted">{c.visibility.source}</div></dd></div>
+              <div className="md:col-span-2"><dt className="text-xs text-fg-muted">Services in common</dt><dd className="flex flex-wrap gap-1">{c.services_in_common.map((x: string) => <Badge key={x}>{x}</Badge>)}</dd></div>
+              <div className="md:col-span-2"><dt className="text-xs text-fg-muted">Why it is a competitor</dt><dd>{c.why}</dd></div>
+              {c.evidence && <div className="md:col-span-2"><dt className="text-xs text-fg-muted">Evidence from its website</dt><dd><ul className="list-disc pl-4 text-xs">
                 {c.evidence.services.filter((x: any) => x.strength === "strong").map((x: any) => <li key={x.service}>{x.service}: {x.where.map((w: any) => `${w.field} “${w.text}”`).join("; ")}</li>)}
-                <li>Location: {c.evidence.location.value} ({c.evidence.location.source})</li><li>Business: {c.evidence.business.join("; ")}</li></ul></dd></div>}
-              {c.overlapping_keywords.length > 0 && <div className="md:col-span-2"><dt className="text-xs text-slate-500">Overlapping keywords</dt><dd className="flex flex-wrap gap-1">{c.overlapping_keywords.slice(0, 15).map((x: string) => <Badge key={x} tone="blue">{x}</Badge>)}</dd></div>}
-              {c.ranking_pages.length > 0 && <div className="md:col-span-2"><dt className="text-xs text-slate-500">Ranking pages</dt>
+                <li>Location: {c.evidence.location.value} ({c.evidence.location.source})</li><li>Business: {c.evidence.business.join("; ")}</li>
+                {c.found_via?.length > 0 && <li>Found through: {c.found_via.join(", ")} (then verified on its own website)</li>}</ul></dd></div>}
+              {c.analysis && <div className="md:col-span-2"><OfferAnalysis a={c.analysis} /></div>}
+              {c.overlapping_keywords.length > 0 && <div className="md:col-span-2"><dt className="text-xs text-fg-muted">Overlapping keywords</dt><dd className="flex flex-wrap gap-1">{c.overlapping_keywords.slice(0, 15).map((x: string) => <Badge key={x} tone="blue">{x}</Badge>)}</dd></div>}
+              {c.ranking_pages.length > 0 && <div className="md:col-span-2"><dt className="text-xs text-fg-muted">Ranking pages</dt>
                 <dd><ul className="space-y-0.5 text-xs">{c.ranking_pages.slice(0, 6).map((p: any) => <li key={p.query + p.url} className="break-all">#{p.position} for “{p.query}”: {p.url}</li>)}</ul></dd></div>}
             </dl>
           </Card>))}</div>}
-      <ComparisonTable rows={report.competitor_comparison} />
+      <ComparisonTable rows={report.competitor_comparison} groups={report.competitor_page_groups} />
       {exclude.length > 0 && <Notice>{exclude.length} unticked. They will be left out the next time you run the research.</Notice>}
-      {report.saved_competitors && <p className="text-xs text-slate-500">Saved to <Link className="underline" to="/competitors">Competitor Analysis</Link>: {report.saved_competitors.saved} new, {report.saved_competitors.updated} updated{report.saved_competitors.not_saved_limit_10 ? `, ${report.saved_competitors.not_saved_limit_10} not saved (limit of 10)` : ""}.</p>}
+      {report.saved_competitors && <p className="text-xs text-fg-muted">Saved to <Link className="underline" to="/competitors">Competitor Analysis</Link>: {report.saved_competitors.saved} new, {report.saved_competitors.updated} updated{report.saved_competitors.not_saved_limit_10 ? `, ${report.saved_competitors.not_saved_limit_10} not saved (limit of 10)` : ""}.</p>}
+      {cd?.organic_competitors?.length > 0 && <Details summary={`Organic search competitors (${cd.organic_competitors.length}): websites that rank for your market's searches`}>
+        <ul className="list-disc pl-5 text-xs" data-testid="organic-competitors">{cd.organic_competitors.map((o: any) => <li key={o.domain}>{o.domain}: seen in {o.searches_seen} search(es), best position {o.best_position}{o.verified_business_competitor ? " · also a verified business competitor" : ""}</li>)}</ul></Details>}
+      {cd?.content_competitors?.length > 0 && <Details summary={`Content competitors (${cd.content_competitors.length}): sites ranking with articles`}>
+        <ul className="list-disc pl-5 text-xs" data-testid="content-competitors">{cd.content_competitors.map((o: any) => <li key={o.domain}>{o.domain}: {o.pages.join(", ")}</li>)}</ul></Details>}
       {(report.directories?.length > 0 || report.unverified_competitors > 0) && <details className="text-sm">
         <summary className="cursor-pointer">Directories and list pages used as sources ({report.directories?.length ?? 0}); {report.unverified_competitors ?? 0} companies could not be verified and are not shown</summary>
         <ul className="mt-2 list-disc pl-5 text-xs">{(report.directories ?? []).map((d: any) => <li key={d.domain}>{d.domain} ({d.kind}): {d.companies_found.length} companies found through it</li>)}</ul>
@@ -595,7 +622,7 @@ function RecommendationsTab({ q }: { q: any }) {
   if (!items.length) return <EmptyState title="No keyword recommendations yet" description="Needs measured demand: connect Google Ads or Search Console, then re-run." />;
   return (
     <div className="space-y-2">
-      <p className="text-xs text-slate-500">These are also listed under <Link className="underline" to="/recommendations">Recommendations</Link>, where you can mark them in progress or applied.</p>
+      <p className="text-xs text-fg-muted">These are also listed under <Link className="underline" to="/recommendations">Recommendations</Link>, where you can mark them in progress or applied.</p>
       {items.map((r) => (
         <Card key={r.id} padded={false}>
           <button className="flex w-full flex-wrap items-center gap-2 p-3 text-left" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>
@@ -603,12 +630,12 @@ function RecommendationsTab({ q }: { q: any }) {
             <PriorityBadge priority={r.priority_label} /><span className="font-medium">{r.title}</span>
             <Badge>{r.category}</Badge>{r.confidence && <Badge title="How much of this is backed by measured data">confidence {r.confidence}</Badge>}<Badge>{r.status.replace("_", " ")}</Badge>
           </button>
-          {open === r.id && <div className="space-y-3 border-t border-slate-100 p-3 text-sm dark:border-slate-800">
-            <div><div className="text-xs font-medium uppercase text-slate-500">Problem identified</div><p>{r.problem}</p></div>
-            <div><div className="text-xs font-medium uppercase text-slate-500">Why this matters</div><p>{r.why}</p></div>
-            <div><div className="text-xs font-medium uppercase text-slate-500">Recommended action</div><p>{r.fix}</p></div>
+          {open === r.id && <div className="space-y-3 border-t border-line p-3 text-sm">
+            <div><div className="text-xs font-medium uppercase text-fg-muted">Problem identified</div><p>{r.problem}</p></div>
+            <div><div className="text-xs font-medium uppercase text-fg-muted">Why this matters</div><p>{r.why}</p></div>
+            <div><div className="text-xs font-medium uppercase text-fg-muted">Recommended action</div><p>{r.fix}</p></div>
             <StructuredRec rec={r} />
-            {r.ai_suggestion && <div className="rounded-lg bg-violet-50 px-3 py-2 dark:bg-violet-950/30"><div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase text-slate-500">In plain words <SourceBadge kind="ai" /><span className="normal-case">AI-written from the facts above ({r.ai_provider})</span></div><AiText text={r.ai_suggestion} /></div>}
+            {r.ai_suggestion && <div className="rounded-lg bg-violet-50 px-3 py-2 dark:bg-violet-950/30"><div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase text-fg-muted">In plain words <SourceBadge kind="ai" /><span className="normal-case">AI-written from the facts above ({r.ai_provider})</span></div><AiText text={r.ai_suggestion} /></div>}
           </div>}
         </Card>))}
     </div>

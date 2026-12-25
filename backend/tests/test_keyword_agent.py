@@ -410,8 +410,9 @@ def test_keyword_research_has_no_template_recommendations():
 # ============================================================================ competitors
 def test_directories_and_list_pages_are_never_competitors():
     from app.services.competitors import classify_competitor, classify_source, extract_listed_companies, services_in_common
-    for d in ("clutch.co", "goodfirms.co", "expertise.com", "sortlist.com", "50pros.com", "builtinchicago.org", "yelp.com", "yellowpages.com"):
-        assert classify_source(d) == "directory"
+    for d in ("clutch.co", "goodfirms.co", "expertise.com", "sortlist.com", "50pros.com", "yelp.com", "yellowpages.com",
+              "healthgrades.com", "avvo.com", "tripadvisor.com", "g2.com", "amazon.com", "amazon.co.uk", "houzz.com"):
+        assert classify_source(d) == "directory"  # known directories of every industry; no city-specific site is listed
     assert classify_source("someagency.com", "https://someagency.com/blog/top-10-seo-agencies-in-chicago", "Top 10 SEO Agencies in Chicago") == "list page"
     assert classify_source("realagency.com", "https://realagency.com/seo-services", "SEO Services Chicago | Real Agency") == "candidate"
     links = [{"url": "https://clutch.co/profile/x", "anchor": "X"}, {"url": "https://agency-one.com/", "anchor": "Agency One"},
@@ -554,7 +555,7 @@ def test_research_with_google_ads_and_competitors(client, auth, crawled, oauth_c
     monkeypatch.setattr(serp, "fetch_pages", fake_fetch)
     monkeypatch.setattr(comp, "discover", fake_discover)
     real_inputs = comp.discovery_inputs  # this project has no Business Profile: give discovery verified inputs so the job path is exercised
-    monkeypatch.setattr(comp, "discovery_inputs", lambda lists, mkt, has: dict(real_inputs({"services": ["SEO", "PPC", "Web design"]}, mkt, True), ready=True))
+    monkeypatch.setattr(comp, "discovery_inputs", lambda lists, mkt, has, model=None: dict(real_inputs({"services": ["SEO", "PPC", "Web design"]}, mkt, True, model), ready=True))
     with session_scope() as db:
         from app.services.settings_store import set_setting
         set_setting(db, "serp", {"provider": "searxng", "searxng_url": "http://searx.test"})
@@ -647,8 +648,9 @@ def test_migration_keeps_existing_rows():
     con.close()
     upgrade("head")
     con = sqlite3.connect(db_path)
-    assert con.execute("select version_num from alembic_version").fetchone() == ("0012",)
-    assert {"data_sources", "data_source_items", "wp_connections", "wp_pages", "wp_sync_runs", "wp_operations", "wp_snapshots", "seo_comparisons"} <= {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+    assert con.execute("select version_num from alembic_version").fetchone() == ("0014",)
+    assert {"data_sources", "data_source_items", "wp_connections", "wp_pages", "wp_sync_runs", "wp_operations", "wp_snapshots", "seo_comparisons",
+            "seo_strategies", "seo_strategy_events", "backlink_imports", "link_prospects", "link_prospect_events"} <= {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
     assert con.execute("select rule_id, status, notes, priority, source, confidence from recommendations").fetchall() == \
         [("title_missing", "applied", "my note", 70, "audit", None)]
     assert con.execute("select name, domain, source, kind from competitors").fetchall() == [("C", "c.test", "manual", None)]

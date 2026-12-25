@@ -34,8 +34,8 @@ export function MetricLine({ name, m }: { name: string; m: any }) {
   const why = [m?.method, m?.source, m?.retrieved ? `retrieved ${String(m.retrieved).slice(0, 10)}` : null, m?.confidence ? `${m.confidence} confidence` : null, m?.explanation]
     .filter(Boolean).join(" · ");
   return (
-    <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 py-1 last:border-0 dark:border-slate-800" data-testid={`metric-${name}`} title={why}>
-      <dt className="text-xs text-slate-500">{row?.[1] ?? name}</dt>
+    <div className="flex items-baseline justify-between gap-2 border-b border-line py-1 last:border-0" data-testid={`metric-${name}`} title={why}>
+      <dt className="text-xs text-fg-muted">{row?.[1] ?? name}</dt>
       <dd className="flex items-center gap-1.5 text-right text-sm font-medium">
         <span>{hasValue ? row![2](m.value) : "Not available"}</span>
         <Badge tone={st.tone}>{st.label}</Badge>
@@ -60,13 +60,13 @@ export function KeywordEvidence({ r }: { r: any }) {
           {(rec.priority_groups ?? []).slice(0, 3).map((g: any) => <Badge key={g.rank} tone="blue">{g.label}</Badge>)}
         </div>
         <p data-testid="rec-action"><b>Recommended action:</b> {rec.action}</p>
-        <p className="text-xs text-slate-600 dark:text-slate-300">{fit.explanation}</p>
+        <p className="text-xs text-fg-muted">{fit.explanation}</p>
         <p className="text-xs"><b>Page:</b> <span className="break-all">{rec.page_coverage?.url ?? "No matching page yet"}</span>{rec.page_coverage?.reason ? ` · ${rec.page_coverage.reason}` : ""}</p>
         <p className="text-xs"><b>Demand:</b> {rec.demand}</p>
         {rec.competition && <p className="text-xs"><b>Competition:</b> {rec.competition}</p>}
         {rec.evidence?.length > 0 && <p className="text-xs"><b>Evidence:</b> {rec.evidence.join(" · ")}</p>}
         {rec.opportunity && <p className="text-xs"><b>Why it matters:</b> {rec.opportunity}</p>}
-        {gaps.length > 0 && <details className="text-xs text-slate-500"><summary className="cursor-pointer">What could not be measured ({gaps.length})</summary>
+        {gaps.length > 0 && <details className="text-xs text-fg-muted"><summary className="cursor-pointer">What could not be measured ({gaps.length})</summary>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">{gaps.map((g) => <li key={g}>{g}</li>)}</ul></details>}
       </div>
     </div>
@@ -81,12 +81,12 @@ export function EvidenceSummary({ report }: { report: any }) {
   const rows = new Map<string, any>((report.keywords ?? []).map((r: any) => [r.keyword, r]));
   return (
     <Card title="Recommended keywords, by evidence" description="Ordered by: verified service, commercial intent, local service, impressions with weak positions, improvable pages, supporting topics, genuine gaps. Scores are unchanged.">
-      {order.length === 0 ? <p className="text-sm text-slate-500">No keyword has enough evidence of fit to recommend yet. Build and verify the Business Profile so services can be matched.</p> :
+      {order.length === 0 ? <p className="text-sm text-fg-muted">No keyword has enough evidence of fit to recommend yet. Build and verify the Business Profile so services can be matched.</p> :
         <ol className="list-decimal space-y-1 pl-5 text-sm" data-testid="recommended-order">{order.slice(0, 10).map((k) => {
           const r = rows.get(k) ?? {};
-          return <li key={k}><b>{k}</b> <span className="text-xs text-slate-500">· {r.recommendation?.action} · confidence {r.confidence}{r.recommendation?.priority_groups?.[0] ? ` · ${r.recommendation.priority_groups[0].label}` : ""}</span></li>;
+          return <li key={k}><b>{k}</b> <span className="text-xs text-fg-muted">· {r.recommendation?.action} · confidence {r.confidence}{r.recommendation?.priority_groups?.[0] ? ` · ${r.recommendation.priority_groups[0].label}` : ""}</span></li>;
         })}</ol>}
-      {rejected.length > 0 && <details className="mt-3 text-sm" data-testid="rejected-keywords"><summary className="cursor-pointer text-xs font-medium text-slate-600">Not recommended: {rejected.length} keyword(s) for services the business does not offer or has not verified</summary>
+      {rejected.length > 0 && <details className="mt-3 text-sm" data-testid="rejected-keywords"><summary className="cursor-pointer text-xs font-medium text-fg-muted">Not recommended: {rejected.length} keyword(s) for services the business does not offer or has not verified</summary>
         <ul className="mt-1 space-y-0.5 pl-4 text-xs">{rejected.slice(0, 30).map((x) => <li key={x.keyword}><b>{x.keyword}</b>: {x.reason}</li>)}</ul></details>}
     </Card>
   );

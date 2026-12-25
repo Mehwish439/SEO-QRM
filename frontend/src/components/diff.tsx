@@ -36,7 +36,7 @@ function Parts({ parts }: { parts: DiffPart[] }) {
     : <ins key={k} className="rounded bg-emerald-100 text-emerald-800 no-underline dark:bg-emerald-950/50 dark:text-emerald-300">{p.text}</ins>)}</>;
 }
 
-const NA = <span className="italic text-slate-400">Not available</span>;
+const NA = <span className="italic text-fg-subtle">Not available</span>;
 
 /** Current | Suggested table. ``rows`` lists one pair per affected item; a null suggestion says what is needed instead. */
 export function BeforeAfter({ rows, suggestedLabel = "Suggested", missingSuggestion }: {
@@ -44,7 +44,7 @@ export function BeforeAfter({ rows, suggestedLabel = "Suggested", missingSuggest
 }) {
   const withLocation = rows.some((r) => r.location);
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+    <div className="overflow-x-auto rounded-lg border border-line">
       <table className="w-full table-fixed text-left text-sm">
         <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400"><tr>
           {withLocation && <th className="w-32 p-2 font-medium">Where</th>}
@@ -52,11 +52,11 @@ export function BeforeAfter({ rows, suggestedLabel = "Suggested", missingSuggest
         <tbody>{rows.map((r, k) => {
           const d = r.current != null && r.suggested != null ? diffWords(r.current, r.suggested) : null;
           return (
-            <tr key={k} className="border-t border-slate-100 align-top dark:border-slate-800">
-              {withLocation && <td className="p-2 text-xs text-slate-500">{r.location}</td>}
+            <tr key={k} className="border-t border-line align-top">
+              {withLocation && <td className="p-2 text-xs text-fg-muted">{r.location}</td>}
               <td className="whitespace-pre-wrap break-words p-2 font-mono text-xs">{d ? <Parts parts={d.before} /> : r.current ?? NA}</td>
               <td className="whitespace-pre-wrap break-words p-2 font-mono text-xs">{d ? <Parts parts={d.after} />
-                : r.suggested ?? <span className="font-sans italic text-slate-500">{missingSuggestion ?? "Not available"}</span>}</td>
+                : r.suggested ?? <span className="font-sans italic text-fg-muted">{missingSuggestion ?? "Not available"}</span>}</td>
             </tr>);
         })}</tbody>
       </table>

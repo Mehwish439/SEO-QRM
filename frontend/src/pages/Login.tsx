@@ -32,35 +32,35 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-screen bg-slate-50 dark:bg-slate-950 lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-navy-950 p-10 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand-600/25 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-accent-600/20 blur-3xl" aria-hidden />
+    <div className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_1fr]">
+      <aside className="relative hidden overflow-hidden border-r border-nav-line bg-nav p-10 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-600/15 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-accent-600/10 blur-3xl" aria-hidden />
         <div className="relative flex items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 ring-1 ring-inset ring-white/15"><Logo className="h-5 w-5" /></span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-b from-brand-500 to-brand-700 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]"><Logo className="h-4 w-4" /></span>
           <span className="text-sm font-semibold tracking-tight">QRM SEO Platform</span>
         </div>
         <div className="relative max-w-md">
-          <h2 className="text-3xl font-semibold leading-tight tracking-tight">SEO decisions backed by your own data.</h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-300">Audits, Search Console, Analytics, competitor crawls and AI recommendations in one workspace. Every change waits for your approval.</p>
-          <ul className="mt-6 space-y-2 text-sm text-slate-200">
+          <h2 className="text-[28px] font-semibold leading-[1.15] tracking-tight">SEO decisions backed by your own data.</h2>
+          <p className="mt-3 text-sm leading-relaxed text-nav-muted">Audits, Search Console, Analytics, competitor crawls and AI recommendations in one workspace. Every change waits for your approval.</p>
+          <ul className="mt-6 space-y-2 text-[13px] text-nav-fg">
             {["Technical audits and page speed", "Keyword, SERP and competitor research", "Evidence-based AI recommendations"].map((t) => (
               <li key={t} className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-accent-400" />{t}</li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-slate-400">Free and open source. Your data stays on this machine.</p>
+        <p className="relative text-xs text-nav-subtle">Free and open source. Your data stays on this machine.</p>
       </aside>
       <main className="flex items-center justify-center p-4 sm:p-8">
         <div className="w-full max-w-sm animate-fade-in">
-          <div className="mb-6">
-            <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-navy-950 text-white lg:hidden"><Logo className="h-5 w-5" /></span>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{firstRun ? "Set up your workspace" : active === "register" ? "Create an account" : "Welcome back"}</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <div className="mb-5">
+            <span className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-b from-brand-500 to-brand-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2)] lg:hidden"><Logo className="h-5 w-5" /></span>
+            <h1 className="text-xl font-semibold tracking-tight text-fg">{firstRun ? "Set up your workspace" : active === "register" ? "Create an account" : "Welcome back"}</h1>
+            <p className="mt-1 text-[13px] text-fg-muted">
               {firstRun ? "Welcome. Create the administrator account for this installation." : active === "register" ? "Create an account" : "Sign in to your workspace"}
             </p>
           </div>
-          <form onSubmit={submit} className="space-y-4 rounded-xl border border-slate-200/90 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          <form onSubmit={submit} className="space-y-3.5 rounded-xl border border-line bg-surface p-5 shadow-card">
             {statusError ? <ErrorBox error={statusError} /> : null}
             {error && <ErrorBox error={error} />}
             <Field label="Email">
@@ -70,7 +70,7 @@ export default function Login() {
               <Input type="password" autoComplete={active === "register" ? "new-password" : "current-password"} required
                 minLength={active === "register" ? 8 : 1} value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
-            <Button type="submit" variant="primary" loading={busy} className="h-10 w-full">{active === "register" ? "Create account" : "Sign in"}</Button>
+            <Button type="submit" variant="primary" loading={busy} className="h-9 w-full">{active === "register" ? "Create account" : "Sign in"}</Button>
             {!firstRun && status?.registration_open && (
               <button type="button" className="block w-full text-center text-xs text-brand-700 hover:underline dark:text-brand-300"
                 onClick={() => { setMode(active === "login" ? "register" : "login"); setError(null); }}>
@@ -78,7 +78,7 @@ export default function Login() {
               </button>
             )}
           </form>
-          <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400 lg:hidden">Free and open source. Your data stays on this machine.</p>
+          <p className="mt-4 text-center text-xs text-fg-muted lg:hidden">Free and open source. Your data stays on this machine.</p>
         </div>
       </main>
     </div>

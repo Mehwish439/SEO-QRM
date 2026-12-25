@@ -23,9 +23,9 @@ from ..jobs import jobs
 from ..models import Alert, Backlink, Citation, Crawl, GscRow, Issue, Link, Monitor, Page, SerpReport, Site, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..security.auth import admin_user, current_user, get_site_for
+from ..services import backlink_profile, monitoring
 from ..services import backlinks as bl
 from ..services import competitors as comp_service
-from ..services import monitoring
 from ..services.settings_store import DEFAULTS, get_setting, masked, set_setting
 from .deps import download, get_crawl_for, latest_crawl, page_params, read_upload
 
@@ -154,6 +154,7 @@ def backlink_summary(site_id: int, user: User = Depends(current_user), db: Sessi
 
 @router.get("/sites/{site_id}/backlinks")
 def backlink_list(site_id: int, q: str | None = Query(None, max_length=200), status: str | None = None, rel: str | None = None,
+                  category: str | None = Query(None, pattern=r"^(confirmed|previously_confirmed|imported_unverified)$"), source: str | None = Query(None, max_length=30),
                   page: int = 1, per_page: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     site = get_site_for(db, user, site_id)
     stmt = select(Backlink).where(Backlink.site_id == site.id)
@@ -164,6 +165,10 @@ def backlink_list(site_id: int, q: str | None = Query(None, max_length=200), sta
         stmt = stmt.where(Backlink.status == status)
     if rel in ("follow", "nofollow"):
         stmt = stmt.where(Backlink.nofollow.is_(rel == "nofollow"))
+    if category:  # the three stored-backlink categories of Backlink Intelligence (never mixed)
+        stmt = stmt.where(backlink_profile.category_conditions()[category])
+    if source:
+        stmt = stmt.where(Backlink.origin.like(f"{source}%"))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     offset, limit = page_params(page, per_page)
     rows = db.scalars(stmt.order_by(Backlink.source_domain, Backlink.id).offset(offset).limit(limit)).all()
@@ -171,9 +176,8 @@ def backlink_list(site_id: int, q: str | None = Query(None, max_length=200), sta
 
 
 def _backlink_out(b: Backlink) -> dict:
-    return {"id": b.id, "source_url": b.source_url, "source_domain": b.source_domain, "target_url": b.target_url, "anchor": b.anchor,
-            "nofollow": b.nofollow, "origin": b.origin, "status": b.status, "http_status": b.http_status,
-            "first_seen": b.first_seen.isoformat(), "last_checked": b.last_checked.isoformat() if b.last_checked else None}
+    """The original fields plus provenance and the data category (additive: existing clients keep working)."""
+    return backlink_profile.backlink_out(b)
 
 
 @router.post("/sites/{site_id}/backlinks/import")

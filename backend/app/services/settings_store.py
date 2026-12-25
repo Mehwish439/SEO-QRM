@@ -21,14 +21,18 @@ DEFAULTS: dict[str, dict] = {
     "pagespeed": {"api_key": ""},
     "ai": {"provider": "none", "base_url": "http://localhost:11434", "model": "llama3.1", "api_key": "", "allow_hosted_providers": True},
     "gsc": {"client_id": "", "client_secret": ""},
+    # AI Recommendations: token limits come from the provider (ai_recommend.PROVIDER_BUDGETS); a number here overrides them for every
+    # provider, and "providers": {"groq": {...}} overrides them for one provider
+    "ai_recommendations": {"pages": 6, "input_tokens": None, "output_tokens": None, "tokens_per_minute": None, "text_chars": None, "expansions": None,
+                           "providers": {}},
     # Business Profile AI reading: tokens per call (input / output), calls per build, and the provider's tokens-per-minute pace
-    "ai_recommendations": {"pages": 6, "input_tokens": 4500, "output_tokens": 3500, "tokens_per_minute": 8000, "text_chars": 3500},
     "site_profile_ai": {"input_tokens": 3000, "output_tokens": 1200, "max_calls": 4, "tokens_per_minute": 6000},
 }
 _SECRET_KEYS = {"serp": {"google_cse_key", "brave_key"}, "pagespeed": {"api_key"}, "ai": {"api_key"}, "gsc": {"client_secret"}}
 
 
-def get_setting(db: Session, key: str) -> dict:
+def _stored(db: Session, key: str) -> dict:
+    """Defaults plus what is saved in the database, nothing derived."""
     row = db.get(Setting, key)
     value = dict(DEFAULTS.get(key, {}))
     if row and isinstance(row.value, dict):
@@ -36,8 +40,33 @@ def get_setting(db: Session, key: str) -> dict:
     return value
 
 
+def searxng_env(value: dict) -> dict:
+    """The search settings with SEARXNG_BASE_URL applied. A URL saved in Settings always wins; the environment fills an empty URL,
+    and an explicitly set SEARXNG_BASE_URL selects SearXNG when no provider was chosen. ``searxng_url_source`` says where the URL
+    came from (settings / environment / default); it is never saved."""
+    from ..config import get_settings
+
+    cfg = get_settings()
+    explicit = "searxng_base_url" in cfg.model_fields_set
+    out = dict(value)
+    if out.get("provider", "none") == "none" and explicit:
+        out["provider"] = "searxng"
+    if out.get("provider") == "searxng":
+        if (out.get("searxng_url") or "").strip():
+            out["searxng_url_source"] = "settings"
+        else:
+            out["searxng_url"] = cfg.searxng_base_url.rstrip("/")
+            out["searxng_url_source"] = "environment" if explicit else "default"
+    return out
+
+
+def get_setting(db: Session, key: str) -> dict:
+    value = _stored(db, key)
+    return searxng_env(value) if key == "serp" else value
+
+
 def set_setting(db: Session, key: str, value: dict) -> dict:
-    current = get_setting(db, key)
+    current = _stored(db, key)  # never persist values derived from the environment
     for k, v in value.items():
         if k in _SECRET_KEYS.get(key, set()) and v == MASK:
             continue  # unchanged secret echoed back by the UI
@@ -50,7 +79,7 @@ def set_setting(db: Session, key: str, value: dict) -> dict:
     else:
         row.value = current
     db.flush()
-    return current
+    return searxng_env(current) if key == "serp" else current
 
 
 def masked(key: str, value: dict) -> dict:

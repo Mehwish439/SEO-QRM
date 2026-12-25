@@ -9,13 +9,14 @@ import { IssueExplorer } from "../components/issueExplorer";
 import { LinkHealth } from "../components/linkChecks";
 import { CrawlScopeCard } from "../components/crawlScope";
 import { CoverageCard, RelatedFindings, ScoreChangeCard, SiteHealthOverview } from "../components/siteHealth";
+import { TechnicalSeo } from "../components/technicalSeo";
 import { Button, Card, ErrorBox, ExportMenu, KeyValue, NeedsCrawl, PageHeader, Spinner, Tabs } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { type CrawlSummary, useSite } from "../lib/context";
 import { fmtDateTime, fmtInt, fmtMs } from "../lib/format";
 import { breakdownFromHealth, type RuleGroup, type SiteHealthPayload, type Tier, TIER_LABEL, UNVERIFIED_RULES, useScoreBreakdown } from "../lib/scoring";
 
-type TabId = "overview" | "issues" | "history";
+type TabId = "overview" | "issues" | "technical" | "history";
 
 function CrawlInfo({ crawlId }: { crawlId: number }) {
   const q = useQuery<any>({ queryKey: ["crawl", crawlId], queryFn: () => api.get(`/crawls/${crawlId}`) });
@@ -43,7 +44,7 @@ export default function Audit() {
   const { site, crawlId, loading } = useSite();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = (["overview", "issues", "history"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as TabId;
+  const tab = (["overview", "issues", "technical", "history"].includes(params.get("tab") ?? "") ? params.get("tab") : "overview") as TabId;
   const setTab = (t: TabId) => setParams((p) => { p.set("tab", t); return p; }, { replace: true });
   const [area, setArea] = useState(params.get("area") ?? "");
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -76,7 +77,7 @@ export default function Audit() {
   };
 
   const header = (
-    <PageHeader icon={<BugIcon />} title="Site Audit" description={<>Latest crawl of <span className="font-medium text-slate-700 dark:text-slate-200">{site.name}</span></>}
+    <PageHeader icon={<BugIcon />} title="Site Audit" description={<>Latest crawl of <span className="font-medium text-fg">{site.name}</span></>}
       actions={<>
         <Button icon={<FileDown className="h-4 w-4" />} loading={pdfBusy} onClick={downloadPdf}>PDF report</Button>
         <ExportMenu label="Export" formats={[
@@ -104,6 +105,7 @@ export default function Audit() {
       <Tabs<TabId> value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" },
         { id: "issues", label: "Issues", count: confirmed },
+        { id: "technical", label: "Technical SEO" },
         { id: "history", label: "History & comparison" },
       ]} />
 
@@ -137,8 +139,10 @@ export default function Audit() {
           onArea={(a) => { setArea(a); setParams((p) => { if (a) p.set("area", a); else p.delete("area"); return p; }, { replace: true }); }} />
       )}
 
+      {tab === "technical" && <TechnicalSeo siteId={site.id} crawlId={crawlId} base={site.url} />}
+
       {tab === "history" && <AuditHistory siteId={site.id} crawlId={crawlId} base={site.url} />}
-      <p className="mt-4 text-xs text-slate-400">Data: crawl #{crawl.id}. Only effort labels are estimates.</p>
+      <p className="mt-4 text-xs text-fg-subtle">Data: crawl #{crawl.id}. Only effort labels are estimates.</p>
     </>
   );
 }
@@ -156,7 +160,7 @@ function IssueGroups({ groups, checksTotal, siteId, onOpen, byTier = false }: { 
   const tierCards = (["error", "warning", "notice", "not_verified"] as Tier[]).map((t) => {
     const v = tier(t);
     return { label: TIER_LABEL[t], value: v.checks, sub: `${fmtInt(v.pages)} affected${t === "notice" ? " · no score effect" : t === "not_verified" ? " · not counted as checked" : ""}`,
-      cls: { error: "text-red-600 dark:text-red-400", warning: "text-amber-600 dark:text-amber-400", notice: "text-blue-600 dark:text-blue-400", not_verified: "text-slate-500 dark:text-slate-400" }[t],
+      cls: { error: "text-red-600 dark:text-red-400", warning: "text-amber-600 dark:text-amber-400", notice: "text-blue-600 dark:text-blue-400", not_verified: "text-fg-muted" }[t],
       icon: { error: <AlertOctagon className="h-4 w-4" />, warning: <AlertTriangle className="h-4 w-4" />, notice: <Lightbulb className="h-4 w-4" />, not_verified: <CheckCircle2 className="h-4 w-4" /> }[t] };
   });
   const cards: { label: string; value: number | null; sub: string; cls: string; icon: React.ReactNode }[] = byTier ? tierCards : [
@@ -168,20 +172,20 @@ function IssueGroups({ groups, checksTotal, siteId, onOpen, byTier = false }: { 
   return (
     <Card title="Issues at a glance" description={byTier ? "Issue types in the latest crawl by Site Health tier. Notices and unverified findings never reduce the score."
       : "Checks with issues in the latest crawl, grouped by severity. Click a group to inspect affected pages."}>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
         {cards.map((c) => (
-          <button key={c.label} type="button" onClick={onOpen} className="rounded-lg border border-slate-200/90 p-3 text-left transition hover:border-brand-300 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
+          <button key={c.label} type="button" onClick={onOpen} className="bg-surface px-3 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:relative">
             <div className={`flex items-center gap-1.5 text-xs font-semibold ${c.cls}`}>{c.icon}{c.label}</div>
-            <div className="mt-1 text-2xl font-semibold tabular-nums text-ink dark:text-slate-100">{c.value === null ? <span className="text-base text-slate-400">Not available</span> : fmtInt(c.value)}<span className="ml-1 text-xs font-normal text-slate-500">{c.value === null ? "" : c.value === 1 ? "check" : "checks"}</span></div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">{c.sub}</div>
+            <div className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums text-fg">{c.value === null ? <span className="text-base text-fg-subtle">Not available</span> : fmtInt(c.value)}<span className="ml-1 text-xs font-normal text-fg-muted">{c.value === null ? "" : c.value === 1 ? "check" : "checks"}</span></div>
+            <div className="text-xs text-fg-muted">{c.sub}</div>
           </button>
         ))}
       </div>
       {resolved + unresolved > 0 && (
         <div className="mt-4">
-          <div className="mb-1 flex justify-between text-xs text-slate-600 dark:text-slate-300"><span>Fix progress (recommendations)</span>
+          <div className="mb-1 flex justify-between text-xs text-fg-muted"><span>Fix progress (recommendations)</span>
             <span><b className="tabular-nums">{fmtInt(resolved)}</b> applied or verified · <b className="tabular-nums">{fmtInt(unresolved)}</b> open</span></div>
-          <div className="flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuenow={Math.round((resolved / (resolved + unresolved)) * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Fix progress">
+          <div className="flex h-2 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={Math.round((resolved / (resolved + unresolved)) * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Fix progress">
             <div className="h-full rounded-full bg-accent-600 transition-all duration-500" style={{ width: `${(resolved / (resolved + unresolved)) * 100}%` }} />
           </div>
         </div>

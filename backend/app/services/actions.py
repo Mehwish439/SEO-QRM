@@ -37,6 +37,8 @@ ELEMENT_LABEL = {
     "link_target": "Link destinations on this page", "redirect": "Redirect rule", "open_graph": "Open Graph tags",
     "twitter_card": "Twitter card tag", "url": "Page URL", "new_page": "New page", "section": "New sections for an existing page",
     "schema": "Structured data (JSON-LD)", "cta": "Calls to action", "page": "Whole page", "faq": "FAQ section", "internal_link": "Internal link",
+    "blog_article": "Blog article (new)", "service_page": "Service page (new)", "landing_page": "Landing page (new)",
+    "product_description": "Product description (new)", "location_page": "Location landing page (new)", "content_brief": "Content brief",
 }
 # Location of rules that are not about one replaceable element.
 LOCATION = {

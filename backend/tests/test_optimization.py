@@ -301,8 +301,10 @@ def test_internal_link_suggestions_quote_the_exact_paragraph(client, auth, site,
     _gsc(sid, [(date(2026, 11, 30), "about fixture", f"{base}/about", 0, 40, 9.0)])
     # find a page whose stored text contains the phrase, then serve a paragraph with it
     with session_scope() as db:
-        from app.models import Page
-        crawl_id = db.scalar(select(Page.crawl_id).where(Page.url.like(f"{base}%")).order_by(Page.crawl_id.desc()))
+        from app.models import Crawl, Page
+        # this site's newest crawl: other tests share the fixture server's URL on their own sites
+        crawl_id = db.scalar(select(Page.crawl_id).join(Crawl, Crawl.id == Page.crawl_id)
+                             .where(Crawl.site_id == sid, Page.url.like(f"{base}%")).order_by(Page.crawl_id.desc()))
         page = db.scalar(select(Page).where(Page.crawl_id == crawl_id, Page.url == f"{base}/thin"))
         page.text = (page.text or "") + " about fixture"
     para = "Our team wrote this about fixture guide so readers learn the basics quickly."

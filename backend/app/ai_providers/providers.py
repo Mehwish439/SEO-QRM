@@ -6,6 +6,7 @@ Model names listed here are *suggestions* that may be outdated: the UI loads the
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -13,7 +14,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import anthropic_provider
+from . import anthropic_provider, usage
 from .errors import (
     AIAuthError,
     AIConfigError,
@@ -139,6 +140,40 @@ def _retry_after(resp: httpx.Response) -> float | None:
     return None
 
 
+_CATEGORY = re.compile(r"\b(tokens|requests)\s+per\s+(day|minute|hour|second)\b", re.I)
+_TRY_AGAIN = re.compile(r"try again in\s+((?:\d+(?:\.\d+)?\s*[hms]\s*)+)", re.I)
+# rate-limit headers of the last successful answer in this context (shown on the AI Providers page; never a key)
+last_limits: contextvars.ContextVar[dict | None] = contextvars.ContextVar("ai_last_limits", default=None)
+LIMIT_HEADERS = ("x-ratelimit-limit-requests", "x-ratelimit-remaining-requests", "x-ratelimit-reset-requests", "x-ratelimit-limit-tokens",
+                 "x-ratelimit-remaining-tokens", "x-ratelimit-reset-tokens", "anthropic-ratelimit-requests-limit",
+                 "anthropic-ratelimit-requests-remaining", "anthropic-ratelimit-tokens-limit", "anthropic-ratelimit-tokens-remaining")
+
+
+def _duration(text: str) -> float | None:
+    """"29m23.856s" / "1h2m" / "44s" -> seconds."""
+    total, found = 0.0, False
+    for num, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([hms])", text or ""):
+        total += float(num) * {"h": 3600, "m": 60, "s": 1}[unit]
+        found = True
+    return total if found else None
+
+
+def rate_info(text: str) -> tuple[str | None, float | None]:
+    """The quota category ("tokens per day") and the reset time in seconds that a provider's 429 message names, when it names them."""
+    cat = _CATEGORY.search(text or "")
+    again = _TRY_AGAIN.search(text or "")
+    return (f"{cat.group(1).lower()} per {cat.group(2).lower()}" if cat else None), (_duration(again.group(1)) if again else None)
+
+
+def limits_from(resp: httpx.Response, provider: str) -> dict | None:
+    """Rate-limit headers of an answer, labelled with what they count (Groq: requests per day, tokens per minute)."""
+    got = {h: resp.headers[h] for h in LIMIT_HEADERS if h in resp.headers}
+    if not got:
+        return None
+    req_window, tok_window = ("day", "minute") if provider == "groq" else ("minute", "minute")
+    return {"headers": got, "requests_window": f"requests per {req_window}", "tokens_window": f"tokens per {tok_window}"}
+
+
 def map_error(resp: httpx.Response, secret: str | None, label: str) -> AIError:
     """Translate an HTTP error response into a typed, key-free error."""
     status, msg = resp.status_code, redact(_message(resp), secret)
@@ -147,12 +182,16 @@ def map_error(resp: httpx.Response, secret: str | None, label: str) -> AIError:
     if status in (401, 403) or (status == 400 and ("api key not valid" in low or "api_key_invalid" in _error_code(resp) + str(_details(resp)).lower())):
         return AIAuthError(f"{label} rejected the API key (HTTP {status}). Check the key and that it may use this model.{detail}")
     if status == 429:
+        category, reset = rate_info(redact(resp.text or "", secret))
         wait = _retry_after(resp)
+        wait = wait if wait is not None else reset
         quota = "insufficient_quota" in _error_code(resp) or "billing" in low or "exceeded your current quota" in low
         if quota and wait is None:  # Google's per-minute free-tier limits also say "quota" but name a retry delay: those refill
-            return AIRateLimitError(f"{label} reports the account's quota or credit is used up.{detail}", None)
+            return AIRateLimitError(f"{label} reports the account's quota or credit is used up.{detail}", None, category, quota=True)
         when = f" {label} asks to wait {wait:.0f} s." if wait else ""
-        return AIRateLimitError(f"{label} is rate limiting requests. Try again shortly or choose another provider.{when}{detail}", wait)
+        what = f" ({category})" if category else ""
+        return AIRateLimitError(f"{label} is rate limiting requests{what}. Try again shortly or choose another provider.{when}{detail}", wait, category,
+                                quota=bool(category and category.endswith("per day")))
     if status in (400, 413, 422) and any(w in low for w in ("context length", "context_length", "maximum context", "too many tokens",
                                                              "too large", "token limit", "tokens per", "input token count", "exceeds the")):
         return AITokenLimitError(f"The request is larger than the selected {label} model accepts. Use a model with a bigger context window.{detail}")
@@ -175,6 +214,7 @@ async def _request(method: str, url: str, *, headers: dict, json: dict | None, s
             resp = None
         if resp is not None:
             if resp.status_code < 400:
+                last_limits.set(limits_from(resp, label.lower()))
                 return resp
             last = map_error(resp, secret, label)
             retryable = resp.status_code >= 500 or (isinstance(last, AIRateLimitError) and "quota or credit" not in str(last))  # a billing quota does not refill by waiting
@@ -246,6 +286,7 @@ def _resolve(cfg: dict) -> tuple[ProviderSpec, str, str | None, str]:
 async def chat(cfg: dict, system: str, prompt: str, max_tokens: int = 2048) -> str:
     """Send one system+user exchange to the provider named in ``cfg`` and return the answer text."""
     spec, base, key, model = _resolve(cfg)
+    usage.reset()
     if len(system) + len(prompt) > MAX_PROMPT_CHARS:
         raise AITokenLimitError("The prompt is too large to send. Narrow the selection (fewer pages or issues) and try again.")
     if spec.kind == "anthropic":
@@ -264,6 +305,8 @@ async def chat(cfg: dict, system: str, prompt: str, max_tokens: int = 2048) -> s
             reason = (data.get("promptFeedback") or {}).get("blockReason")
             raise AIError(f"{spec.label} returned no answer" + (f" (blocked: {reason})." if reason else "."))
         finish = cands[0].get("finishReason") or "unknown"
+        meta = data.get("usageMetadata") or {}
+        usage.record(meta.get("promptTokenCount"), meta.get("candidatesTokenCount"), finish)
         parts = (cands[0].get("content") or {}).get("parts") or []
         text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought")).strip()
         if not text and finish == "MAX_TOKENS":
@@ -280,6 +323,7 @@ async def chat(cfg: dict, system: str, prompt: str, max_tokens: int = 2048) -> s
         body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "stream": False,
                 "options": {"temperature": 0.3, "num_predict": max_tokens}}
         data = (await _request("POST", f"{base}/api/chat", headers=headers, json=body, secret=key, label=spec.label, timeout=300)).json()
+        usage.record(data.get("prompt_eval_count"), data.get("eval_count"), data.get("done_reason"))
         return (data.get("message", {}).get("content") or "").strip()
     body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
     body["max_completion_tokens" if spec.id == "openai" else "max_tokens"] = max_tokens
@@ -287,6 +331,8 @@ async def chat(cfg: dict, system: str, prompt: str, max_tokens: int = 2048) -> s
         body["temperature"] = 0.3
     data = (await _request("POST", f"{base}/chat/completions", headers=headers, json=body, secret=key, label=spec.label, timeout=120)).json()
     choice = (data.get("choices") or [{}])[0]
+    used = data.get("usage") or {}
+    usage.record(used.get("prompt_tokens"), used.get("completion_tokens"), choice.get("finish_reason"))
     text = ((choice.get("message") or {}).get("content") or "").strip()
     if choice.get("finish_reason") == "length":
         if not text:

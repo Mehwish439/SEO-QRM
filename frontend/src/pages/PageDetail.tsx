@@ -24,7 +24,7 @@ const missing = (what = "missing") => <Badge tone="amber">{what}</Badge>;
 
 function WithLength({ text, unit = "characters" }: { text: string | null | undefined; unit?: string }) {
   if (!text) return missing();
-  return <span>{text} <span className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">({text.length} {unit})</span></span>;
+  return <span>{text} <span className="whitespace-nowrap text-xs text-fg-muted">({text.length} {unit})</span></span>;
 }
 
 function TagTable({ title, tags, emptyText }: { title: string; tags: Record<string, string> | undefined; emptyText: string }) {
@@ -44,7 +44,7 @@ function LinkTable({ rows, base, kind }: { rows: any[]; base: string | undefined
   const filtered = needle ? rows.filter((r) => r.url.toLowerCase().includes(needle) || (r.anchor ?? "").toLowerCase().includes(needle)) : rows;
   const columns: Column<any>[] = [
     { key: "url", header: kind === "in" ? "Linking page" : "Target", render: (r) => <div className="max-w-[26rem] truncate"><Url href={r.url} label={shortUrl(r.url, base)} className="!break-normal" /></div> },
-    { key: "anchor", header: "Anchor text", render: (r) => <div className="max-w-[16rem] truncate" title={r.anchor ?? undefined}>{r.anchor || <span className="text-slate-400">(empty)</span>}</div> },
+    { key: "anchor", header: "Anchor text", render: (r) => <div className="max-w-[16rem] truncate" title={r.anchor ?? undefined}>{r.anchor || <span className="text-fg-subtle">(empty)</span>}</div> },
     { key: "flags", header: "Type", render: (r) => (
       <span className="inline-flex gap-1">
         {kind === "out" && <Badge tone={r.internal ? "blue" : "purple"}>{r.internal ? "internal" : "external"}</Badge>}
@@ -52,7 +52,7 @@ function LinkTable({ rows, base, kind }: { rows: any[]; base: string | undefined
       </span>
     ) },
     ...(kind === "out" ? [{ key: "status", header: "Status", tooltip: "A dash means the target was not checked.",
-      render: (r: any) => (r.status === null && !r.error ? <span className="text-slate-400">–</span> : <StatusCode code={r.status} error={r.error} />) } as Column<any>] : []),
+      render: (r: any) => (r.status === null && !r.error ? <span className="text-fg-subtle">–</span> : <StatusCode code={r.status} error={r.error} />) } as Column<any>] : []),
   ];
   return (
     <Card padded={false} title={kind === "in" ? `Inlinks (${rows.length})` : `Outlinks (${rows.length})`}
@@ -61,7 +61,7 @@ function LinkTable({ rows, base, kind }: { rows: any[]; base: string | undefined
       <DataTable columns={columns} rows={filtered.slice(0, shown)} rowKey={(_, i) => i} dense
         empty={<EmptyState title={rows.length ? "No links match" : kind === "in" ? "No inlinks" : "No outlinks"}
           description={rows.length ? "Try a different filter." : kind === "in" ? "No crawled page links to this URL." : "No links were extracted from this URL."} />} />
-      {filtered.length > shown && <div className="border-t border-slate-100 p-2 text-center dark:border-slate-800"><Button size="sm" onClick={() => setShown(shown + 100)}>Show more ({filtered.length - shown} remaining)</Button></div>}
+      {filtered.length > shown && <div className="border-t border-line p-2 text-center"><Button size="sm" onClick={() => setShown(shown + 100)}>Show more ({filtered.length - shown} remaining)</Button></div>}
     </Card>
   );
 }
@@ -69,7 +69,7 @@ function LinkTable({ rows, base, kind }: { rows: any[]; base: string | undefined
 type CheckState = "ok" | "warn" | "bad" | "na";
 const CHECK_ICON: Record<CheckState, ReactNode> = {
   ok: <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-label="OK" />, warn: <AlertTriangle className="h-4 w-4 text-amber-600" aria-label="Warning" />,
-  bad: <XCircle className="h-4 w-4 text-red-600" aria-label="Problem" />, na: <CircleHelp className="h-4 w-4 text-slate-400" aria-label="Not applicable" />,
+  bad: <XCircle className="h-4 w-4 text-red-600" aria-label="Problem" />, na: <CircleHelp className="h-4 w-4 text-fg-subtle" aria-label="Not applicable" />,
 };
 
 /** One line per on-page topic, judged by the audit rules that fired on this page (no separate judgement). */
@@ -104,17 +104,17 @@ function PageChecklist({ p, d, images, inlinks, outlinks, base }: { p: any; d: R
   ];
   return (
     <Card title="Page health" padded={false} description="Judged by the audit rules that fired here; expand a line for the fix">
-      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+      <ul className="divide-y divide-line">
         {rows.map((r) => {
           const [st, hits] = r.s;
           const expandable = hits.length > 0;
           return (
             <li key={r.key}>
               <button disabled={!expandable} onClick={() => setOpen(open === r.key ? null : r.key)} aria-expanded={expandable ? open === r.key : undefined}
-                className="grid w-full grid-cols-[1.25rem_9rem_1fr_1rem] items-center gap-3 px-4 py-2.5 text-left text-sm enabled:hover:bg-slate-50 dark:enabled:hover:bg-slate-800/40">
+                className="grid w-full grid-cols-[1.25rem_9rem_1fr_1rem] items-center gap-3 px-4 py-2.5 text-left text-sm enabled:hover:bg-surface-2">
                 {CHECK_ICON[st]}
-                <span className="font-medium text-slate-800 dark:text-slate-200">{r.label}</span>
-                <span className="min-w-0 truncate text-slate-600 dark:text-slate-300">{r.value}</span>
+                <span className="font-medium text-fg">{r.label}</span>
+                <span className="min-w-0 truncate text-fg-muted">{r.value}</span>
                 {expandable ? <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${open === r.key ? "rotate-180" : ""}`} /> : <span />}
               </button>
               {open === r.key && (
@@ -122,8 +122,8 @@ function PageChecklist({ p, d, images, inlinks, outlinks, base }: { p: any; d: R
                   {hits.map((h: any) => (
                     <div key={h.id}>
                       <div className="flex flex-wrap items-center gap-2"><SeverityBadge severity={h.severity} /><span className="font-medium">{h.title}</span></div>
-                      <p className="mt-0.5 text-slate-700 dark:text-slate-300">{plainText(h)}</p>
-                      <p className="text-slate-600 dark:text-slate-400"><span className="font-medium">Fix: </span>{h.fix}</p>
+                      <p className="mt-0.5 text-fg">{plainText(h)}</p>
+                      <p className="text-fg-muted"><span className="font-medium">Fix: </span>{h.fix}</p>
                     </div>
                   ))}
                 </div>
@@ -146,18 +146,18 @@ function PageScoreCalc({ p }: { p: any }) {
     <Card title="Page score">
       <div className="flex items-center gap-3">
         <ScoreRing score={p.score} size={96} label="page score" />
-        <div className="text-sm text-slate-600 dark:text-slate-300">
+        <div className="text-sm text-fg-muted">
           {p.score === null || p.score === undefined
             ? <p>This URL is <b>not scored</b>: it gave no clear answer, refused access, redirects, or is a missing page already counted on the pages that link to it.</p>
             : <p>100 − {fmtInt(total)} = <b className="tabular-nums">{fmtNum(Math.max(0, 100 - total), 1)}</b>. This page is part of the site average.</p>}
         </div>
       </div>
       {list.length > 0 && (
-        <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+        <ul className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           {list.map((i) => (
             <li key={i.id} className="flex items-center gap-2">
               <SeverityBadge severity={i.severity} /><span className="min-w-0 flex-1 truncate">{i.title}</span>
-              <span className="tabular-nums text-slate-500">−{PAGE_PENALTY[i.severity as keyof typeof PAGE_PENALTY]}</span>
+              <span className="tabular-nums text-fg-muted">−{PAGE_PENALTY[i.severity as keyof typeof PAGE_PENALTY]}</span>
             </li>
           ))}
         </ul>
@@ -176,14 +176,14 @@ export default function PageDetail() {
   const ai = useMutation({ mutationFn: (task: string) => api.post("/ai/run", { task, crawl_id: Number(crawlId), page_id: Number(pageId) }) });
 
   const back = (
-    <button onClick={() => navigate(-1)} className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
+    <button onClick={() => navigate(-1)} className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-fg-muted hover:text-fg">
       <ArrowLeft className="h-4 w-4" /> Back
     </button>
   );
   if (q.isLoading) return <>{back}<Spinner /></>;
   if (q.error) {
     return <>{back}<PageHeader title="Page report" /><ErrorBox error={q.error} onRetry={() => q.refetch()} />
-      <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">The crawl may have been deleted. <Link to="/crawler" className="font-medium text-brand-700 hover:underline dark:text-brand-300">Open the Crawler</Link> to pick another one.</p></>;
+      <p className="mt-3 text-sm text-fg-muted">The crawl may have been deleted. <Link to="/crawler" className="font-medium text-brand-700 hover:underline dark:text-brand-300">Open the Crawler</Link> to pick another one.</p></>;
   }
 
   const p = q.data;
@@ -205,7 +205,7 @@ export default function PageDetail() {
     { key: "src", header: "Image", render: (i) => <div className="max-w-[30rem] truncate"><Url href={i.src} label={shortUrl(i.src, base)} className="!break-normal" /></div> },
     { key: "alt", header: "Alt text", render: (i) => (i.alt === null ? missing() : i.alt === "" ? <Badge title="Empty alt marks an image as decorative">empty</Badge> : <div className="max-w-[20rem] whitespace-normal break-words">{i.alt}</div>) },
     { key: "dims", header: "Dimensions", tooltip: "Width and height attributes prevent layout shift", render: (i) => (i.has_dimensions ? <Badge tone="green">set</Badge> : <Badge tone="amber">not set</Badge>) },
-    { key: "loading", header: "Loading", render: (i) => i.loading ?? <span className="text-slate-400">default</span> },
+    { key: "loading", header: "Loading", render: (i) => i.loading ?? <span className="text-fg-subtle">default</span> },
   ];
 
   return (
@@ -220,10 +220,10 @@ export default function PageDetail() {
         <div className="lg:col-span-2"><PageChecklist p={p} d={d} images={images} inlinks={inlinks} outlinks={outlinks} base={base} /></div>
       </div>
 
-      <details className="group mb-4 rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
-          Page facts<ChevronDown className="ml-auto h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" /></summary>
-        <div className="grid grid-cols-2 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3 lg:grid-cols-4 dark:border-slate-800">
+      <details className="group mb-4 rounded-xl border border-line bg-surface shadow-card">
+        <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold text-fg">
+          Page facts<ChevronDown className="ml-auto h-4 w-4 text-fg-subtle transition-transform group-open:rotate-180" /></summary>
+        <div className="grid grid-cols-2 gap-3 border-t border-line p-4 sm:grid-cols-3 lg:grid-cols-4">
           <Stat label="Depth" value={p.depth ?? "–"} tooltip="Clicks from the start URL. A dash means the page is not reachable through links." />
           <Stat label="Inlinks" value={capped(inlinks.length, 200)} tooltip="Internal links pointing at this URL" hint={`${capped(internalOut, 500)} internal · ${fmtInt(p.external_outlinks)} external outlinks`} />
           <Stat label="PageRank" value={fmtNum(p.pagerank, 2)} tooltip="Internal PageRank: how link equity flows inside this site (average page = 1.0). Computed from crawled internal links only; unrelated to any search engine's metric." />
@@ -265,8 +265,8 @@ export default function PageDetail() {
                 ["Meta description", <WithLength key="d" text={p.meta_description} />],
                 ["H1", p.h1 || missing()],
                 ["Canonical", p.canonical ? <span key="c" className="inline-flex flex-wrap items-center gap-1.5"><Url href={p.canonical} />{p.canonical === p.url ? <Badge tone="green">self</Badge> : <Badge tone="amber">points elsewhere</Badge>}</span> : missing("none")],
-                ["Meta robots", p.meta_robots || <span key="r" className="text-slate-400">not set (index, follow)</span>],
-                ["X-Robots-Tag", d.x_robots_tag || <span key="x" className="text-slate-400">not set</span>],
+                ["Meta robots", p.meta_robots || <span key="r" className="text-fg-subtle">not set (index, follow)</span>],
+                ["X-Robots-Tag", d.x_robots_tag || <span key="x" className="text-fg-subtle">not set</span>],
                 ["Language", p.lang || missing()],
                 ["Viewport", d.viewport || missing()],
               ]} />
@@ -275,8 +275,8 @@ export default function PageDetail() {
           <Card title="Technical">
             <KeyValue items={[
               ["Content type", p.content_type],
-              ["Redirects to", p.redirect_to ? <Url key="r" href={p.redirect_to} /> : <span key="r" className="text-slate-400">no redirect</span>],
-              ["Fetch error", p.error || <span key="e" className="text-slate-400">none</span>],
+              ["Redirects to", p.redirect_to ? <Url key="r" href={p.redirect_to} /> : <span key="r" className="text-fg-subtle">no redirect</span>],
+              ["Fetch error", p.error || <span key="e" className="text-fg-subtle">none</span>],
               ["Charset", d.charset],
               ["Rendered with JavaScript", d.rendered === undefined ? undefined : d.rendered ? "yes" : "no"],
               ["Scripts", d.scripts === undefined ? undefined : `${fmtInt(d.scripts)} (${fmtInt(d.blocking_scripts)} render-blocking)`],
@@ -290,17 +290,17 @@ export default function PageDetail() {
       {tab === "issues" && (
         <Card padded={false}>
           {!p.issues.length ? <EmptyState title="No issues on this page" description="No audit rule fired for this URL in this crawl." /> : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="divide-y divide-line">
               {p.issues.map((i: any, idx: number) => (
                 <li key={`${i.id}-${idx}`} className="p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <SeverityBadge severity={i.severity} />
-                    <Link to={`/audit/issues/${i.id}`} className="text-sm font-semibold text-slate-900 hover:underline dark:text-slate-100">{i.title}</Link>
+                    <Link to={`/audit/issues/${i.id}`} className="text-sm font-semibold text-fg hover:underline">{i.title}</Link>
                     <Badge>{titleCase(i.category)}</Badge>
                   </div>
-                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">{i.description}</p>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300"><span className="font-medium text-slate-800 dark:text-slate-200">Fix: </span>{i.fix}</p>
-                  {i.details && Object.keys(i.details).length > 0 && <div className="mt-2 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-800/50"><IssueDetails details={i.details} base={base} /></div>}
+                  <p className="mt-1.5 text-sm text-fg-muted">{i.description}</p>
+                  <p className="mt-1 text-sm text-fg-muted"><span className="font-medium text-fg">Fix: </span>{i.fix}</p>
+                  {i.details && Object.keys(i.details).length > 0 && <div className="mt-2 rounded-lg bg-surface-2 p-2.5"><IssueDetails details={i.details} base={base} /></div>}
                 </li>
               ))}
             </ul>
@@ -315,8 +315,8 @@ export default function PageDetail() {
               <ul className="space-y-1 text-sm">
                 {headings.map((h, i) => (
                   <li key={i} className="flex items-start gap-2" style={{ paddingLeft: `${(Math.max(1, Math.min(6, h.level)) - 1) * 18}px` }}>
-                    <span className="mt-0.5 w-7 shrink-0 rounded bg-slate-100 text-center text-[10px] font-semibold uppercase leading-5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">H{h.level}</span>
-                    <span className={`min-w-0 break-words ${h.level === 1 ? "font-semibold text-slate-900 dark:text-slate-100" : "text-slate-700 dark:text-slate-300"}`}>{h.text || <span className="italic text-slate-400">(empty heading)</span>}</span>
+                    <span className="mt-0.5 w-7 shrink-0 rounded bg-surface-3 text-center text-[10px] font-semibold uppercase leading-5 text-fg-muted">H{h.level}</span>
+                    <span className={`min-w-0 break-words ${h.level === 1 ? "font-semibold text-fg" : "text-fg"}`}>{h.text || <span className="italic text-fg-subtle">(empty heading)</span>}</span>
                   </li>
                 ))}
               </ul>
@@ -355,18 +355,18 @@ export default function PageDetail() {
           <Card title="Recommended types" description="Suggested from the URL and page structure">
             {schema.recommendations.length ? (
               <ul className="space-y-2 text-sm">
-                {schema.recommendations.map((r: any) => <li key={r.type} className="flex flex-wrap items-center gap-2"><Badge tone="green">{r.type}</Badge><span className="text-slate-600 dark:text-slate-300">{r.reason}</span></li>)}
+                {schema.recommendations.map((r: any) => <li key={r.type} className="flex flex-wrap items-center gap-2"><Badge tone="green">{r.type}</Badge><span className="text-fg-muted">{r.reason}</span></li>)}
               </ul>
             ) : <EmptyState title="No recommendations" description="Nothing obvious is missing for this kind of page." />}
           </Card>
           <Card title="Validation findings" className="lg:col-span-2" description="Common rich-result types; not a full schema.org validator">
             {schema.findings.length || jsonldErrors.length ? (
               <ul className="space-y-2 text-sm">
-                {jsonldErrors.map((e, i) => <li key={`e-${i}`} className="flex items-start gap-2"><Badge tone="red">invalid JSON</Badge><span className="min-w-0 break-words text-slate-700 dark:text-slate-300">{e}</span></li>)}
+                {jsonldErrors.map((e, i) => <li key={`e-${i}`} className="flex items-start gap-2"><Badge tone="red">invalid JSON</Badge><span className="min-w-0 break-words text-fg">{e}</span></li>)}
                 {schema.findings.map((f: any, i: number) => (
                   <li key={i} className="flex items-start gap-2">
                     <Badge tone={f.level === "warning" ? "amber" : "red"}>{f.level}</Badge>
-                    <span className="min-w-0 break-words text-slate-700 dark:text-slate-300">{f.message}{f.path && f.path !== "$" && <code className="ml-1.5 text-xs text-slate-500">{f.path}</code>}</span>
+                    <span className="min-w-0 break-words text-fg">{f.message}{f.path && f.path !== "$" && <code className="ml-1.5 text-xs text-fg-muted">{f.path}</code>}</span>
                   </li>
                 ))}
               </ul>

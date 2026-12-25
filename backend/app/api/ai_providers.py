@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..ai_providers import manager
+from ..ai_providers import health, manager
 from ..ai_providers import providers as prov
-from ..ai_providers.errors import AIConfigError, AIError, redact
+from ..ai_providers.errors import AIConfigError, AIError, AIRateLimitError, redact
 from ..db import get_db
 from ..integrations import ai
 from ..models import User
@@ -38,6 +38,9 @@ def _view(db: Session, user: User, pid: str, routes: dict) -> dict:
         "docs_url": spec.docs_url, "note": spec.note,
         "is_default": bool(routes["default"] and routes["default"]["provider"] == pid),
         "updated_at": row.updated_at.isoformat() if row else None,
+        "model_in_use": ((row.default_model if row else None) or spec.default_model) if spec.user_configurable and row else
+                        ((inst.get("model") or spec.default_model) if inst.get("provider") == pid else None),
+        "health": health.snapshot(user.id, pid),  # connection vs generation, rate limit and pause; never the key
     }
 
 
@@ -63,6 +66,7 @@ def save_provider(provider: str, body: CredentialIn, user: User = Depends(curren
     except AIConfigError as exc:
         raise HTTPException(422, redact(str(exc), body.api_key)) from exc
     db.commit()
+    health.clear(user.id, provider)  # a new key or model: earlier test results and pauses no longer apply
     return _view(db, user, provider, manager.get_routes(db, user))
 
 
@@ -73,16 +77,19 @@ def delete_provider(provider: str, user: User = Depends(current_user), db: Sessi
     if not manager.delete_credential(db, user, provider):
         raise HTTPException(404, "No stored key for this provider")
     db.commit()
+    health.clear(user.id, provider)
 
 
 class TestIn(BaseModel):
     api_key: str | None = Field(None, max_length=512)  # test a key before saving it; never stored or echoed
     model: str | None = Field(None, max_length=120)
+    generate: bool = False  # also send one tiny generation request (a few tokens) to check the model can answer now
 
 
 @router.post("/ai/providers/{provider}/test")
 async def test_provider(provider: str, body: TestIn | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    """Connection test: lists the provider's models (no tokens are consumed). Always answers 200 with ``ok`` true or false."""
+    """Connection test: lists the provider's models (no tokens are consumed). With ``generate`` it also asks the model for a one-word
+    answer (a few tokens), because listing models can succeed while generation is rate limited. Always answers 200."""
     body = body or TestIn()
     spec = prov.CATALOG.get(provider)
     if spec is None:
@@ -96,9 +103,42 @@ async def test_provider(provider: str, body: TestIn | None = None, user: User = 
             cfg = manager._config_for(db, user, provider, prov.valid_model(body.model) if body.model else None)
     except AIConfigError as exc:
         return {"ok": False, "provider": provider, "message": redact(str(exc), body.api_key), "error_type": "AIConfigError", "models": []}
+    saved = not (body.api_key and spec.user_configurable)  # results of a pasted, unsaved key are not remembered as the provider's health
     result = await prov.check_connection(cfg)
-    log.info("ai connection test provider=%s ok=%s user=%s", provider, result["ok"], user.id)  # never logs keys or request bodies
+    result["model"] = cfg.get("model") or spec.default_model
+    if saved:
+        if result["ok"]:
+            health.record_ok(user.id, provider, result["model"], "connection")
+        else:
+            health.record_connection_failure(user.id, provider, result["model"], result.get("error_type") or "AIError", result["message"])
+    if body.generate and result["ok"]:
+        result["generation"] = await _generation_check(user.id if saved else None, provider, cfg, body.api_key)
+    result["health"] = health.snapshot(user.id, provider) if saved else None
+    log.info("ai connection test provider=%s ok=%s generate=%s user=%s", provider, result["ok"], body.generate, user.id)  # never logs keys
     return result
+
+
+# Room for reasoning models (gpt-oss, o-series, Gemini thinking): with a few tokens they spend everything on reasoning and return no text,
+# which would wrongly look like "generation failed". The answer itself is one word, so the real cost stays small.
+GENERATION_CHECK_TOKENS = 512
+
+
+async def _generation_check(owner: int | None, provider: str, cfg: dict, pasted: str | None) -> dict:
+    """One tiny generation request (not recorded as an AI run; nothing about it is stored except provider health)."""
+    model = cfg.get("model") or prov.CATALOG[provider].default_model
+    prov.last_limits.set(None)
+    try:
+        await prov.chat({**cfg, "model": model}, "You are a connection check.", "Reply with the single word OK.", max_tokens=GENERATION_CHECK_TOKENS)
+    except AIError as exc:
+        health.record_error(owner, provider, model, exc, prov.CATALOG[provider].user_configurable)
+        rl = None
+        if isinstance(exc, AIRateLimitError):
+            rl = {"category": exc.category, "retry_after_seconds": round(exc.retry_after) if exc.retry_after else None, "quota_exhausted": exc.quota}
+        return {"ok": False, "model": model, "error_type": type(exc).__name__, "message": redact(str(exc), cfg.get("api_key") or pasted),
+                "status_code": exc.status_code, "rate_limit": rl}
+    limits = prov.last_limits.get()
+    health.record_ok(owner, provider, model, "generation", limits)
+    return {"ok": True, "model": model, "message": f"{model} answered a test request.", "limits": limits}
 
 
 class RouteIn(BaseModel):
@@ -138,15 +178,18 @@ class FallbackIn(BaseModel):
 
 @router.get("/ai/fallbacks")
 def read_fallbacks(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    return {"fallbacks": manager.get_fallbacks(db, user),
+    return {"fallbacks": manager.get_fallbacks(db, user), "default_task": manager.DEFAULT_TASK,
+            "review": manager.fallback_review(db, user, ai.TASKS),
             "note": "A fallback is used only when the routed provider fails (unavailable, rate limited, rejected key or quota), "
-                    "never when you choose a provider for one request, and only if privacy settings allow that provider."}
+                    "never when you choose a provider for one request, and only if privacy settings allow that provider. A fallback on the "
+                    "same provider as the route is skipped: it shares the route's account, rate limits and key. The fallback for all tasks "
+                    "is tried after the task's own fallback."}
 
 
 @router.put("/ai/fallbacks/{task}")
 def write_fallback(task: str, body: FallbackIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     try:
-        out = manager.set_fallback(db, user, task, body.provider, body.model, body.enabled, set(ai.TASKS))
+        out = manager.set_fallback(db, user, task, body.provider, body.model, body.enabled, set(ai.TASKS) | {manager.DEFAULT_TASK})
     except AIConfigError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {"task": task, "fallback": out}

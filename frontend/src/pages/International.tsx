@@ -14,19 +14,19 @@ import { fmtInt, shortUrl } from "../lib/format";
 /** Horizontal bar list for a {value: count} distribution. */
 function Distribution({ data, color, empty, highlight }: { data: Record<string, number>; color: string; empty: string; highlight?: (key: string) => "warn" | undefined }) {
   const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
-  if (!entries.length) return <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">{empty}</p>;
+  if (!entries.length) return <p className="py-6 text-center text-sm text-fg-muted">{empty}</p>;
   const max = Math.max(...entries.map(([, n]) => n));
   return (
     <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
       {entries.map(([key, n]) => (
         <li key={key} className="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-2 text-sm">
-          <span className="truncate font-mono text-xs text-slate-700 dark:text-slate-300" title={key}>
+          <span className="truncate font-mono text-xs text-fg" title={key}>
             {highlight?.(key) === "warn" ? <Badge tone="amber">{key}</Badge> : key}
           </span>
-          <span className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <span className="h-2 overflow-hidden rounded-full bg-surface-3">
             <span className="block h-full rounded-full" style={{ width: `${Math.max(2, (n / max) * 100)}%`, background: color }} />
           </span>
-          <span className="text-right text-xs tabular-nums text-slate-600 dark:text-slate-300">{fmtInt(n)}</span>
+          <span className="text-right text-xs tabular-nums text-fg-muted">{fmtInt(n)}</span>
         </li>
       ))}
     </ul>
@@ -67,7 +67,7 @@ export default function International() {
 
   const issueColumns: Column<any>[] = [
     { key: "severity", header: "Severity", render: (i) => <SeverityBadge severity={i.severity} /> },
-    { key: "title", header: "Issue", render: (i) => <div className="max-w-xl"><div className="font-medium text-slate-900 dark:text-slate-100">{i.title}</div><div className="text-xs text-slate-500 dark:text-slate-400">{i.fix}</div></div> },
+    { key: "title", header: "Issue", render: (i) => <div className="max-w-xl"><div className="font-medium text-fg">{i.title}</div><div className="text-xs text-fg-muted">{i.fix}</div></div> },
     { key: "count", header: "Affected URLs", align: "right", render: (i) => fmtInt(i.count) },
   ];
   const pageColumns: Column<any>[] = [
@@ -79,12 +79,12 @@ export default function International() {
         return (
           <div className="max-w-3xl">
             <div className="flex items-start gap-1.5">
-              {open ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />}
-              <span className="break-all font-medium text-slate-800 dark:text-slate-200">{shortUrl(p.url, site?.url)}</span>
+              {open ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />}
+              <span className="break-all font-medium text-fg">{shortUrl(p.url, site?.url)}</span>
             </div>
             {open && (
-              <div className="ml-5 mt-2 rounded-md border border-slate-200 dark:border-slate-800" onClick={(e) => e.stopPropagation()}>
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="ml-5 mt-2 rounded-md border border-line" onClick={(e) => e.stopPropagation()}>
+                <ul className="divide-y divide-line">
                   {alts.map((a, i) => (
                     <li key={i} className="flex items-start gap-2 px-2.5 py-1.5 text-xs">
                       <span className="w-20 shrink-0"><Badge tone={a.lang.toLowerCase() === "x-default" ? "purple" : "blue"}>{a.lang}</Badge></span>
@@ -94,7 +94,7 @@ export default function International() {
                   ))}
                 </ul>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-800 dark:bg-slate-900/60">
-                  {selfRef ? <span className="text-slate-500 dark:text-slate-400">Includes a self-reference.</span> : <span className="text-amber-700 dark:text-amber-300">No self-referencing alternate.</span>}
+                  {selfRef ? <span className="text-fg-muted">Includes a self-reference.</span> : <span className="text-amber-700 dark:text-amber-300">No self-referencing alternate.</span>}
                   <button className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => navigate(`/pages/${crawlId}/${p.page_id}`)}>Open page details</button>
                 </div>
               </div>
@@ -111,7 +111,7 @@ export default function International() {
         return (
           <div className="flex max-w-xs flex-wrap gap-1">
             {langs.slice(0, 8).map((l, i) => <Badge key={`${l}-${i}`} tone={l.toLowerCase() === "x-default" ? "purple" : "gray"}>{l}</Badge>)}
-            {langs.length > 8 && <span className="text-xs text-slate-500 dark:text-slate-400">+{langs.length - 8}</span>}
+            {langs.length > 8 && <span className="text-xs text-fg-muted">+{langs.length - 8}</span>}
           </div>
         );
       },
@@ -175,7 +175,7 @@ export default function International() {
         </Card>
       )}
       {d.is_multilingual && (
-        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-3 text-xs text-fg-muted">
           Up to 500 pages and 40 alternates per page are listed. {d.sitemap_checked ? "Sitemap files were found for this site; hreflang declared only in sitemaps is not listed in this table." : "No sitemap was found, so only hreflang in the HTML was read."}
         </p>
       )}

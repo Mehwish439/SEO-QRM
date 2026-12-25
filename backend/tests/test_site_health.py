@@ -37,8 +37,11 @@ def ded(rec, rule):
 
 # ----------------------------------------------------------------------------- catalogue and constants
 def test_tiers_and_weights_are_the_approved_ones():
-    counts = Counter(tier_of(r) for r in RULES)
-    assert counts == {"error": 23, "warning": 47, "notice": 25, "not_verified": 4} and len(RULES) == 99
+    from app.audit.rules import STAGE5_RULES
+    original = [r for r in RULES if r not in STAGE5_RULES]  # the approved Site Health v2 catalogue, unchanged
+    counts = Counter(tier_of(r) for r in original)
+    assert counts == {"error": 23, "warning": 47, "notice": 25, "not_verified": 4} and len(original) == 99
+    assert STAGE5_RULES and all(tier_of(r) == "notice" for r in STAGE5_RULES)  # Stage 5 findings are never deducted
     assert sh.WEIGHTS == {"critical": 20.0, "high": 8.0, "medium": 2.0, "low": 0.75} and sh.FLOOR == 0.5
     assert NOT_VERIFIED_RULES == {"fetch_error", "page_unverified", "page_access_restricted", "link_unverified"}
     for kept_warning in ("nofollow_internal", "redirect_temporary", "pagination_canonical", "html_structure"):

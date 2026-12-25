@@ -54,7 +54,9 @@ def test_assumptions_and_missing_profile_never_become_services():
     sel, _more, _rej = D.select_queries(D.candidates(no_prof), no_prof)
     assert sel == []
     msgs = D.missing_info(False, {"missing": []}, False, False, True)
-    assert any("Business Profile" in m for m in msgs) and any("Search Console" in m for m in msgs) and any("Keyword research" in m for m in msgs)
+    assert any(m.startswith("Services: none detected on the website") for m in msgs) and any("Search Console" in m for m in msgs) \
+        and any("Keyword research" in m for m in msgs)
+    assert not any("Business Profile" in m for m in msgs)  # the profile is optional, never a listed requirement
 
 
 def test_incomplete_profile_reports_what_is_missing():
@@ -147,7 +149,9 @@ def test_new_page_only_when_no_page_covers_a_verified_service():
 def test_unverified_commercial_search_asks_to_confirm_the_service():
     q, inp = _q("acupuncture near me", service=None, relevance="website_content")
     o = D.analyse(q, {"provider": "searxng", "results": SAMPLE[:2], "collected_at": "x", "status": "collected"}, inp)
-    assert o["action"]["type"] == "confirm_service" and "Business Profile" in o["action"]["detail"] and o["confidence"] == "Medium"
+    assert o["action"]["type"] == "confirm_service" and "Business Profile" in o["action"]["detail"]
+    # the two results are PPC pages, unrelated to acupuncture: unrelated results are never evidence, so confidence is Low
+    assert o["confidence"] == "Low" and "relevant" in o["confidence_reason"] and o["relevant_results"] == 0
 
 
 def test_archive_match_is_not_targeted():
@@ -323,7 +327,7 @@ def test_missing_profile_explains_and_projects_are_isolated(client, auth, crawle
     monkeypatch.setattr(analyzer, "search", fake)
     job = wait_for_job(client, auth, client.post(f"/api/sites/{other['id']}/serp/discover", headers=auth, json={}).json()["job_id"])
     res = job["result"]
-    assert res["status"] == "no_queries" and not called and any("Business Profile" in m for m in res["missing"])
+    assert res["status"] == "no_queries" and not called and any(m.startswith("Services:") for m in res["missing"])
     assert any("Website crawl" in m for m in res["missing"])
     # another project's profile, pages and runs never leak in
     sid = crawled["site"]["id"]

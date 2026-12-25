@@ -267,14 +267,17 @@ _R = [
     ("schema_invalid_json", "Invalid JSON-LD", "high", "structured_data",
      "A JSON-LD block cannot be parsed, so search engines ignore it.", "Fix the JSON syntax error shown."),
     ("schema_missing_required", "Structured data missing required properties", "medium", "structured_data",
-     "A schema.org item lacks properties that Google requires for rich results.",
-     "Add the properties listed in the details."),
+     "A structured data item lacks properties that Google's documentation lists as required for the search feature the type "
+     "relates to (for example Product snippet or Event). Types without such a feature, like Organization or WebPage, are never "
+     "flagged here. Fixing this does not by itself make the page eligible for a rich result.",
+     "Add the properties listed in the details where the information exists on the page."),
     ("schema_missing_recommended", "Structured data missing recommended properties", "low", "structured_data",
-     "A schema.org item lacks recommended properties.", "Add them where the information exists."),
+     "An item of a type whose search appearance depends on extra details (for example Product, Event or Article) lacks "
+     "properties Google recommends. Optional: add them only where the information exists.", "Add them where the information exists."),
     ("schema_structure", "Structured data structural problem", "medium", "structured_data",
      "A JSON-LD item has no @type, a wrong @context or a malformed value.", "Correct the markup."),
     ("schema_none", "No structured data", "low", "structured_data",
-     "The page has no JSON-LD or microdata.", "Add schema.org markup that matches the page type."),
+     "The page has no JSON-LD, Microdata or RDFa.", "Add schema.org markup that matches the page type, where one fits."),
     # --- hreflang ----------------------------------------------------------------------------
     ("hreflang_invalid", "Invalid hreflang value", "high", "international",
      "An hreflang value is not a valid language (ISO 639-1) with optional region (ISO 3166-1).",
@@ -311,6 +314,94 @@ _R = [
      "The page is indexable but is not listed in any sitemap.", "Add it to the sitemap."),
 ]
 
+# --- Stage 5 technical findings ----------------------------------------------------------------
+# Listed as findings only: they never change the legacy page score or Site Health v2 (see STAGE5_RULES),
+# so scores stay comparable with crawls made before these checks existed.
+_STAGE5 = [
+    ("link_to_non_indexable", "Internal links to non-indexable pages", "low", "links",
+     "This page links to internal pages that answer 200 but ask not to be indexed (noindex) or name another URL as canonical. "
+     "Fine for deliberate links (for example to a login or archive page).",
+     "Link to the indexable version of the page where one exists, or confirm the target is meant to stay out of search."),
+    ("noindex_canonical_conflict", "noindex combined with a canonical to another URL", "medium", "indexability",
+     "The page asks not to be indexed and also names a different URL as canonical. The two signals disagree about what should happen.",
+     "Choose one signal: keep the canonical if the page duplicates the target, or keep noindex and a self-referencing canonical."),
+    ("meta_nofollow", "Page asks search engines not to follow its links", "low", "indexability",
+     "A robots meta tag or X-Robots-Tag header contains nofollow (or none), so links on this page are not followed.",
+     "Remove nofollow unless the page's links should deliberately be ignored."),
+    ("canonical_not_crawled", "Canonical target was not crawled", "low", "indexability",
+     "The canonical URL is on this site but the crawl did not reach it (outside the crawl scope, excluded, or beyond the page limit), "
+     "so its status could not be checked.",
+     "Open the canonical URL and confirm it answers 200 and is indexable, or widen the crawl scope."),
+    ("canonical_other_host", "Canonical points to another host", "low", "indexability",
+     "The canonical URL is on a different host (another domain, or the www / non-www variant). "
+     "Deliberate for syndicated content; otherwise it hands the page's signals to that host.",
+     "Confirm the other host is intended. If not, point the canonical at this host's URL."),
+    ("sitemap_url_not_crawled", "Sitemap URLs the crawl did not reach", "low", "sitemap",
+     "The sitemap lists URLs that this crawl did not reach through links or the sitemap (for example because they are outside the "
+     "crawl scope or excluded). Their status is unknown.",
+     "Check that the URLs still exist and belong in the sitemap, or widen the crawl scope.", "site"),
+    ("link_wrong_origin", "Internal links to another protocol or host variant", "low", "links",
+     "This page links to the site's own pages on a different protocol or host variant than the main one (for example http:// "
+     "instead of https://, or www instead of non-www). Each such link depends on a redirect or reaches a duplicate copy.",
+     "Change the links to use the site's main protocol and host."),
+    ("redirect_https_to_http", "Redirect from HTTPS to HTTP", "medium", "security",
+     "An HTTPS URL redirects to an insecure HTTP address on the way to its destination.",
+     "Point the redirect at the HTTPS version of the destination."),
+    ("redirect_other_host", "Internal URL redirects to another host", "low", "redirects",
+     "A URL on this site redirects to a different domain. Fine when deliberate (for example a booking or shop platform); "
+     "otherwise visitors and links leave the site.",
+     "Confirm the destination is intended. Update internal links to point at it directly, or restore the page on this site."),
+    ("important_page_weak_links", "Page with search visibility but few internal links", "medium", "architecture",
+     "Search Console shows this page among the site's most visible pages, yet two or fewer crawled pages link to it.",
+     "Add contextual links to it from related pages, hub pages or navigation."),
+    ("search_page_not_crawled", "Pages with search impressions the crawl did not find", "low", "architecture",
+     "Search Console reports impressions for these URLs, but the crawl did not reach them through links or the sitemap. "
+     "They may be orphaned, removed, or outside the crawl scope.",
+     "Open each URL: link to it from relevant pages if it should exist, or redirect or remove it if it is obsolete.", "site"),
+    ("url_variant_duplicate", "Same page at URLs differing only by slash or letter case", "medium", "url",
+     "Two indexable URLs differ only by a trailing slash or by upper/lower case, and both answer 200 without a canonical "
+     "pointing at the other.",
+     "Choose one form, 301-redirect the other to it and use the chosen form in internal links."),
+    ("url_slash_inconsistent", "Mixed trailing-slash convention", "low", "url",
+     "Most page URLs use one trailing-slash style but some use the other, which makes duplicate URLs and redirects more likely.",
+     "Use one style for every page URL and redirect the other form.", "site"),
+    ("microdata_missing_required", "Microdata missing required properties", "medium", "structured_data",
+     "A Microdata item lacks properties that Google's documentation lists as required for the search feature its type relates to. "
+     "Fixing this does not by itself make the page eligible for a rich result.",
+     "Add the listed itemprop properties where the information exists on the page."),
+    ("schema_conflicting_entities", "Conflicting structured data entities", "low", "structured_data",
+     "The page's structured data describes the same entity in contradictory ways (one @id with different types or names, "
+     "several FAQPage items, or several organisations with different names), so search engines may ignore or misread it.",
+     "Merge the duplicate entities into one, or give genuinely different entities distinct @id values."),
+    ("hreflang_canonical_conflict", "hreflang on a page canonicalised elsewhere", "medium", "international",
+     "The page declares hreflang alternates but names a different URL as canonical. Search engines generally use hreflang only "
+     "on canonical pages, so these annotations are likely to be ignored.",
+     "Put the hreflang annotations on the canonical URL, or make this page's canonical self-referencing if it is a real "
+     "language or region version."),
+    ("js_dependent_content", "Content appears to depend on JavaScript", "medium", "rendering",
+     "The HTML the server returned looks like a JavaScript shell (an empty app container, or almost no text and many scripts). "
+     "Search engines that render JavaScript may still see the content, but rendering can be delayed or fail, and other crawlers "
+     "and tools see an empty page. This crawl did not render JavaScript, so the final content was not checked.",
+     "Check the page with a rendering tool (for example the URL Inspection tool in Search Console). If important text, links or "
+     "metadata are added by scripts, consider server-side rendering or pre-rendering."),
+    ("render_only_content", "Content or links appear only after rendering", "medium", "rendering",
+     "Comparing the served HTML with the page after JavaScript ran shows substantial text, links or metadata that exist only "
+     "after rendering.",
+     "Include important text, links, titles and canonical tags in the HTML the server returns."),
+    ("render_changes_signals", "JavaScript changes indexing signals", "medium", "rendering",
+     "The title, meta description, canonical, robots meta tag or H1 in the served HTML differs from the value after JavaScript ran, "
+     "so crawlers that do and do not render see different instructions.",
+     "Serve the final value in the HTML and stop scripts from changing it."),
+    ("heading_empty", "Empty headings", "low", "content",
+     "The page has heading elements (H1-H6) with no text, which gives screen readers and search engines an empty outline entry.",
+     "Add text to the headings or change them to ordinary elements if they are only used for styling."),
+    ("pagination_link_broken", "Pagination link points to an error or redirect", "medium", "indexability",
+     "A rel=\"next\" or rel=\"prev\" link points to a URL that returned an error or redirects, so the paginated series is broken.",
+     "Point the pagination links at the final 200 URLs of the neighbouring pages."),
+]
+_R += _STAGE5
+STAGE5_RULES = frozenset(r[0] for r in _STAGE5)
+
 RULES: dict[str, Rule] = {r[0]: Rule(*r) for r in _R}
 CATEGORIES = sorted({r.category for r in RULES.values()})
 
@@ -339,6 +430,6 @@ NOT_VERIFIED_RULES = frozenset({"fetch_error", "page_unverified", "page_access_r
 def tier_of(rule_id: str) -> str:
     if rule_id in NOT_VERIFIED_RULES:
         return "not_verified"
-    if rule_id in NOTICE_RULES:
+    if rule_id in NOTICE_RULES or rule_id in STAGE5_RULES:  # Stage 5 findings: listed, never deducted
         return "notice"
     return "error" if RULES[rule_id].severity in ("critical", "high") else "warning"

@@ -13,7 +13,7 @@ import { type Job, type Site, useJob, useSite } from "../lib/context";
 import { fmtDate, fmtDateTime, fmtInt, fmtNum, fmtPct, shortUrl } from "../lib/format";
 
 const PER_PAGE = 25;
-const dash = <span className="text-slate-400">–</span>;
+const dash = <span className="text-fg-subtle">–</span>;
 
 /* ------------------------------------------------------------------ connection */
 function ConnectionPanel({ site, onData }: { site: Site; onData: () => void }) {
@@ -56,11 +56,11 @@ function ConnectionPanel({ site, onData }: { site: Site; onData: () => void }) {
     <Card title="Google Search Console API" description="Read-only, own OAuth client, stored locally"
       actions={status.data ? <Badge tone={connected ? "green" : revoked ? "red" : "gray"}>{connected ? "connected" : revoked ? "reconnect needed" : "not connected"}</Badge> : undefined}>
       {status.isLoading ? <Spinner /> : status.error ? <ErrorBox error={status.error} onRetry={() => status.refetch()} /> : !status.data.client_configured ? (
-        <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+        <div className="space-y-2 text-sm text-fg-muted">
           <p>No Google OAuth client is configured. An administrator needs to add a client ID and secret under <Link to="/settings" className="font-medium text-brand-700 hover:underline dark:text-brand-300">Settings</Link>.</p>
           <p>When creating the OAuth client (type "Web application") in Google Cloud Console, register this authorised redirect URI:</p>
-          <code className="block break-all rounded-md bg-slate-100 px-2 py-1.5 font-mono text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-200">{status.data.redirect_uri}</code>
-          <p className="text-xs text-slate-500 dark:text-slate-400">You can use CSV import instead; it needs no Google credentials.</p>
+          <code className="block break-all rounded-md bg-surface-3 px-2 py-1.5 font-mono text-xs text-fg">{status.data.redirect_uri}</code>
+          <p className="text-xs text-fg-muted">You can use CSV import instead; it needs no Google credentials.</p>
         </div>
       ) : !connected ? (
         <div className="space-y-3">
@@ -71,14 +71,14 @@ function ConnectionPanel({ site, onData }: { site: Site; onData: () => void }) {
               {" "}Reconnect with a Google account that can access the property. Synced data{site.gsc_property ? <> and the selected property (<span className="font-mono">{site.gsc_property}</span>)</> : null} are kept.
             </Notice>
           ) : (
-            <p className="text-sm text-slate-600 dark:text-slate-300">Sign in with a Google account that has access to your Search Console property. Google opens in a new tab; this panel updates when you come back.</p>
+            <p className="text-sm text-fg-muted">Sign in with a Google account that has access to your Search Console property. Google opens in a new tab; this panel updates when you come back.</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" icon={<ExternalLink className="h-4 w-4" />} loading={connect.isPending} onClick={() => connect.mutate()}>{revoked ? "Reconnect Google Search Console" : "Connect Google Search Console"}</Button>
             <Button variant="ghost" icon={<RefreshCw className="h-4 w-4" />} loading={status.isFetching} onClick={() => status.refetch()}>Check connection</Button>
           </div>
           {connect.error && <ErrorBox error={connect.error} />}
-          <p className="text-xs text-slate-500 dark:text-slate-400">Redirect URI registered for the OAuth client must be <code className="break-all font-mono">{status.data.redirect_uri}</code>.</p>
+          <p className="text-xs text-fg-muted">Redirect URI registered for the OAuth client must be <code className="break-all font-mono">{status.data.redirect_uri}</code>.</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -119,8 +119,8 @@ function ConnectionPanel({ site, onData }: { site: Site; onData: () => void }) {
               Synced {syncResult.result?.property} from {fmtDate(syncResult.result?.start)} to {fmtDate(syncResult.result?.end)}: {Object.entries((syncResult.result?.rows ?? {}) as Record<string, number>).map(([k, v]) => `${fmtInt(v)} ${k.replace("_", "/")} rows`).join(", ")}. Search Console data lags about two days.
             </Notice>
           ) : <ErrorBox error={syncResult.error ?? `Sync ${syncResult.status}.`} />)}
-          <div className="flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800">
-            <span className="text-xs text-slate-500 dark:text-slate-400">Disconnect removes tokens; synced data is kept.</span>
+          <div className="flex items-center justify-between border-t border-line pt-2">
+            <span className="text-xs text-fg-muted">Disconnect removes tokens; synced data is kept.</span>
             <Button size="sm" variant="ghost" icon={<Unplug className="h-3.5 w-3.5" />} loading={disconnect.isPending} onClick={() => disconnect.mutate()}>Disconnect</Button>
           </div>
           {disconnect.error && <ErrorBox error={disconnect.error} />}
@@ -140,14 +140,14 @@ function ImportPanel({ site, onData }: { site: Site; onData: () => void }) {
   });
   return (
     <Card title="Import CSV" description="No Google credentials needed">
-      <div className="space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+      <div className="space-y-2.5 text-sm text-fg-muted">
         <Details summary="Accepted files">
           <p>
             Search Console performance exports (Queries.csv, Pages.csv, Countries.csv, Devices.csv, Dates.csv) or any CSV with
             <span className="font-medium"> Clicks</span> and <span className="font-medium">Impressions</span> plus one of
             <span className="font-medium"> Query, Page, Country, Device, Search appearance</span> or <span className="font-medium">Date</span> (YYYY-MM-DD). <span className="font-medium">Position</span> is optional.
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Trends and period comparisons need a Date column. One file at a time.</p>
+          <p className="mt-1 text-xs text-fg-muted">Trends and period comparisons need a Date column. One file at a time.</p>
         </Details>
         <Checkbox label="Replace previously imported rows of the same kind" checked={replace} onChange={setReplace} hint="Otherwise rows are appended, which double-counts if you import the same file twice." />
         <div className="flex flex-wrap items-center gap-2">
@@ -166,7 +166,7 @@ function ImportPanel({ site, onData }: { site: Site; onData: () => void }) {
           <Button onClick={() => setConfirm(false)}>Cancel</Button>
           <Button variant="danger" loading={clear.isPending} onClick={() => clear.mutate()}>Delete data</Button>
         </>}>
-        <p className="text-sm text-slate-600 dark:text-slate-300">This permanently removes all stored Search Console rows for {site.name}, both imported from CSV and synced through the API. You can import or sync again afterwards.</p>
+        <p className="text-sm text-fg-muted">This permanently removes all stored Search Console rows for {site.name}, both imported from CSV and synced through the API. You can import or sync again afterwards.</p>
         {clear.error && <div className="mt-3"><ErrorBox error={clear.error} /></div>}
       </Modal>
     </Card>
@@ -201,7 +201,7 @@ function DimensionTable({ rows, label, isUrl, siteUrl, emptyHint }: { rows: any[
   const needle = q.trim().toLowerCase();
   const visible = needle ? rows.filter((r) => String(r.key).toLowerCase().includes(needle)) : rows;
   const columns: Column<any>[] = [
-    { key: "key", header: label, render: (r) => (isUrl ? <Url href={r.key} label={shortUrl(r.key, siteUrl)} className="block max-w-lg" /> : <span className="block max-w-lg break-words font-medium text-slate-900 dark:text-slate-100">{r.key}</span>) },
+    { key: "key", header: label, render: (r) => (isUrl ? <Url href={r.key} label={shortUrl(r.key, siteUrl)} className="block max-w-lg" /> : <span className="block max-w-lg break-words font-medium text-fg">{r.key}</span>) },
     { key: "clicks", header: "Clicks", align: "right", render: (r) => fmtInt(r.clicks) },
     { key: "impressions", header: "Impressions", align: "right", render: (r) => fmtInt(r.impressions) },
     { key: "ctr", header: "CTR", align: "right", render: (r) => fmtPct(r.ctr) },
@@ -210,7 +210,7 @@ function DimensionTable({ rows, label, isUrl, siteUrl, emptyHint }: { rows: any[
   if (!rows.length) return <EmptyState title={`No ${label.toLowerCase()} data`} description={emptyHint} />;
   return (
     <>
-      {rows.length > 10 && <div className="border-b border-slate-100 p-3 dark:border-slate-800"><SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder={`Filter ${label.toLowerCase()}…`} /></div>}
+      {rows.length > 10 && <div className="border-b border-line p-3"><SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder={`Filter ${label.toLowerCase()}…`} /></div>}
       <DataTable dense columns={columns} rows={visible.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={(r) => r.key} />
       {visible.length > 0 && <Pagination page={page} perPage={PER_PAGE} total={visible.length} onPage={setPage} />}
     </>
@@ -250,7 +250,7 @@ function Performance({ site }: { site: Site }) {
         actions={d.dated ? (
           <div className="flex flex-wrap items-center gap-2">
             <Input type="date" aria-label="Start date" className="h-8 w-auto text-xs" value={start} min={range.available_start ?? undefined} max={range.available_end ?? undefined} onChange={(e) => setStart(e.target.value)} />
-            <span className="text-xs text-slate-400">to</span>
+            <span className="text-xs text-fg-subtle">to</span>
             <Input type="date" aria-label="End date" className="h-8 w-auto text-xs" value={end} min={range.available_start ?? undefined} max={range.available_end ?? undefined} onChange={(e) => setEnd(e.target.value)} />
             {(start || end) && <Button size="sm" variant="ghost" onClick={() => { setStart(""); setEnd(""); }}>Reset</Button>}
           </div>
@@ -269,12 +269,12 @@ function Performance({ site }: { site: Site }) {
             <div className="grid gap-3 lg:grid-cols-2">
               {([["clicks", "Clicks", chartColors[0]], ["impressions", "Impressions", chartColors[3]]] as const).map(([key, label, color]) => (
                 <figure key={key} className="min-w-0">
-                  <figcaption className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"><span className="h-0.5 w-3 rounded" style={{ background: color }} />{label} per day</figcaption>
+                  <figcaption className="mb-1 flex items-center gap-1.5 text-xs font-medium text-fg-muted"><span className="h-0.5 w-3 rounded" style={{ background: color }} />{label} per day</figcaption>
                   <ResponsiveContainer width="100%" height={170}>
                     <LineChart data={d.series} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
-                      <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#94a3b8" }} tickLine={false} minTickGap={32} tickFormatter={(v: string) => v.slice(5)} />
-                      <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} tickLine={false} axisLine={false} width={44} allowDecimals={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" vertical={false} />
+                      <XAxis dataKey="date" tick={{ fontSize: 11, fill: "rgb(var(--chart-axis))" }} tickLine={false} minTickGap={32} tickFormatter={(v: string) => v.slice(5)} />
+                      <YAxis tick={{ fontSize: 11, fill: "rgb(var(--chart-axis))" }} tickLine={false} axisLine={false} width={44} allowDecimals={false} />
                       <ChartTooltip contentStyle={{ background: "#0f172a", border: "none", borderRadius: 8, color: "#f8fafc", fontSize: 12 }} labelFormatter={(v) => fmtDate(String(v))}
                         formatter={(value: any) => [fmtInt(Number(value)), label]} />
                       <Line type="monotone" dataKey={key} name={label} stroke={color} strokeWidth={2} dot={false} />
@@ -334,15 +334,15 @@ function AiDecline({ siteId }: { siteId: number }) {
         <div className="space-y-2">
           <ErrorBox error={run.error} onRetry={() => run.mutate()} />
           {run.error instanceof ApiError && run.error.status === 400 && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">This needs an AI provider configured in <Link to="/settings" className="font-medium text-brand-700 hover:underline dark:text-brand-300">Settings</Link> and dated Search Console data covering two comparison periods.</p>
+            <p className="text-xs text-fg-muted">This needs an AI provider configured in <Link to="/settings" className="font-medium text-brand-700 hover:underline dark:text-brand-300">Settings</Link> and dated Search Console data covering two comparison periods.</p>
           )}
         </div>
       ) : run.data ? (
         <div className="space-y-3">
           <AiText text={run.data.output} />
-          <p className="border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">{run.data.provider}{run.data.model ? ` · ${run.data.model}` : ""}. {run.data.grounding}</p>
+          <p className="border-t border-line pt-2 text-xs text-fg-muted">{run.data.provider}{run.data.model ? ` · ${run.data.model}` : ""}. {run.data.grounding}</p>
         </div>
-      ) : <p className="text-sm text-slate-500 dark:text-slate-400">Ask the configured language model for likely causes and next steps, grounded in the measured data.</p>}
+      ) : <p className="text-sm text-fg-muted">Ask the configured language model for likely causes and next steps, grounded in the measured data.</p>}
     </Card>
   );
 }
@@ -360,7 +360,7 @@ function Insights({ site }: { site: Site }) {
   }
 
   const pos = (v: number | null | undefined) => (v === null || v === undefined ? dash : fmtNum(v));
-  const keyCell = (isUrl: boolean) => (r: any) => (isUrl ? <Url href={r.key} label={shortUrl(r.key, site.url)} className="block max-w-md" /> : <span className="block max-w-md break-words font-medium text-slate-900 dark:text-slate-100">{r.key}</span>);
+  const keyCell = (isUrl: boolean) => (r: any) => (isUrl ? <Url href={r.key} label={shortUrl(r.key, site.url)} className="block max-w-md" /> : <span className="block max-w-md break-words font-medium text-fg">{r.key}</span>);
   const oppColumns: Column<any>[] = [
     { key: "type", header: "Type", render: (o) => <Badge tone={o.type === "striking distance" ? "blue" : "purple"}>{o.type}</Badge> },
     { key: "query", header: "Query", render: keyCell(false) },
@@ -368,8 +368,8 @@ function Insights({ site }: { site: Site }) {
     { key: "clicks", header: "Clicks", align: "right", render: (o) => fmtInt(o.clicks) },
     { key: "position", header: "Avg position", align: "right", render: (o) => pos(o.position) },
     { key: "extra", header: <span className="inline-flex items-center gap-1.5">Extra clicks <DataBadge kind="estimated" /></span>, align: "right",
-      render: (o) => <span className="font-semibold text-slate-900 dark:text-slate-100">+{fmtInt(o.estimated_extra_clicks)}</span> },
-    { key: "basis", header: "Basis of the estimate", render: (o) => <span className="block max-w-xs whitespace-normal text-xs text-slate-500 dark:text-slate-400">{o.basis}</span> },
+      render: (o) => <span className="font-semibold text-fg">+{fmtInt(o.estimated_extra_clicks)}</span> },
+    { key: "basis", header: "Basis of the estimate", render: (o) => <span className="block max-w-xs whitespace-normal text-xs text-fg-muted">{o.basis}</span> },
   ];
   const declineColumns = (isUrl: boolean): Column<any>[] => [
     { key: "key", header: isUrl ? "Page" : "Query", render: keyCell(isUrl) },
@@ -386,14 +386,14 @@ function Insights({ site }: { site: Site }) {
     { key: "position", header: "Avg position", align: "right", render: (r) => pos(r.position) },
   ];
   const cannibalColumns: Column<any>[] = [
-    { key: "query", header: "Query", render: (c) => <span className="block max-w-xs break-words font-medium text-slate-900 dark:text-slate-100">{c.query}</span> },
+    { key: "query", header: "Query", render: (c) => <span className="block max-w-xs break-words font-medium text-fg">{c.query}</span> },
     { key: "impressions", header: "Impressions", align: "right", render: (c) => fmtInt(c.impressions) },
     { key: "pages", header: "Pages sharing the impressions", render: (c) => (
       <ul className="space-y-1">
         {(c.pages ?? []).map((pg: any) => (
           <li key={pg.page} className="flex flex-wrap items-baseline gap-x-2">
             <Url href={pg.page} label={shortUrl(pg.page, site.url)} />
-            <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{fmtInt(pg.impressions)} impr. · {fmtInt(pg.clicks)} clicks · pos. {pg.position ?? "–"}</span>
+            <span className="text-xs tabular-nums text-fg-muted">{fmtInt(pg.impressions)} impr. · {fmtInt(pg.clicks)} clicks · pos. {pg.position ?? "–"}</span>
           </li>
         ))}
       </ul>
@@ -512,7 +512,7 @@ export function SyncFacts({ d }: { d: any }) {
   const anon = d.anonymised_queries;
   const pt = d.page_totals;
   return (
-    <dl className="grid gap-x-4 gap-y-1 text-xs text-slate-600 sm:grid-cols-2 dark:text-slate-300" data-testid="gsc-sync-facts">
+    <dl className="grid gap-x-4 gap-y-1 text-xs text-fg-muted sm:grid-cols-2" data-testid="gsc-sync-facts">
       <div><dt className="inline font-medium">Property: </dt><dd className="inline">{s.property ?? "Not selected"}{s.property_kind ? ` (${s.property_kind === "domain" ? "Domain property" : "URL-prefix property"})` : ""}</dd></div>
       <div><dt className="inline font-medium">Last successful sync: </dt><dd className="inline">{s.last_success_at ? `${fmtDateTime(s.last_success_at)}${s.last_success_period ? ` · ${fmtDate(s.last_success_period.start)} to ${fmtDate(s.last_success_period.end)}` : ""}` : "Not available (no successful sync recorded)"}</dd></div>
       {s.last_attempt_status === "failed" && <div className="sm:col-span-2 text-red-700 dark:text-red-400"><dt className="inline font-medium">Last sync failed: </dt><dd className="inline">{s.last_error || "No error message"}</dd></div>}

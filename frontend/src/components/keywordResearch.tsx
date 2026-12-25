@@ -55,20 +55,22 @@ export function ScoreBreakdown({ detail }: { detail?: any }) {
   return (
     <div className="space-y-1 text-xs" data-testid="score-breakdown">
       <table className="w-full"><tbody>{detail.components.map((c: any) => (
-        <tr key={c.factor} className="border-t border-slate-100 dark:border-slate-800">
+        <tr key={c.factor} className="border-t border-line">
           <td className="py-0.5 pr-2">{c.factor}</td><td className="py-0.5 pr-2 tabular-nums">{c.points > 0 ? `+${c.points}` : c.points}{c.max ? ` / ${c.max}` : ""}</td>
-          <td className="py-0.5 pr-2 text-slate-500">{String(c.value)}</td><td className="py-0.5"><SourceBadge kind={kind(c.kind) as any} /></td>
+          <td className="py-0.5 pr-2 text-fg-muted">{String(c.value)}</td><td className="py-0.5"><SourceBadge kind={kind(c.kind) as any} /></td>
         </tr>))}</tbody></table>
       <p>Confidence: <b>{detail.confidence}</b>{detail.missing?.length ? ` · missing: ${detail.missing.join(", ")}` : ""}</p>
-      <p className="text-slate-500">{detail.note}</p>
+      <p className="text-fg-muted">{detail.note}</p>
     </div>
   );
 }
 
 /** Where a number came from: measured by Google / this platform, an estimate, an AI guess, or not available. */
-export function SourceBadge({ kind }: { kind: "measured" | "estimate" | "ai" | "unavailable" }) {
+export function SourceBadge({ kind }: { kind: "measured" | "search_observed" | "business_profile" | "estimate" | "ai" | "unavailable" }) {
   const map = {
     measured: ["green", "measured", "Measured: reported by Google (Ads or Search Console) or by this platform's crawler."],
+    search_observed: ["indigo", "search-observed", "Observed in Google search: Search Console figures or search results for that keyword or page."],
+    business_profile: ["green", "verified by owner", "From the Business Profile facts the owner verified."],
     estimate: ["amber", "estimate", "An estimate from rules or search-result composition. Directional, not exact."],
     ai: ["purple", "AI guess", "Written or labelled by AI. Not Google data; check before relying on it."],
     unavailable: ["gray", "not available", "No data from the source. Shown as Not available, never as 0."],
@@ -79,7 +81,7 @@ export function SourceBadge({ kind }: { kind: "measured" | "estimate" | "ai" | "
 
 export function LocationLine({ location, language }: { location?: string; language?: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-sm text-slate-600 dark:text-slate-300">
+    <span className="inline-flex items-center gap-1 text-sm text-fg-muted">
       <MapPin className="h-4 w-4 text-brand-600" aria-hidden /> {location ?? "The project’s market"}{language ? ` · ${language}` : ""}
     </span>
   );
@@ -90,7 +92,7 @@ export function DataSourceLine({ ads }: { ads?: any }) {
   if (!ads) return null;
   const ok = ads.status === "ok" || ads.status === "cached";
   return (
-    <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="source-line">
+    <p className="text-xs text-fg-muted" data-testid="source-line">
       {ok ? <>Search volume, competition and bids: <b>{ads.name ?? "Google Ads API"}</b> · {ads.location} · {ads.language} · {ads.network ?? "Google Search"} · retrieved {String(ads.retrieved_at ?? "").slice(0, 10)}{ads.api_version ? ` · API ${ads.api_version}` : ""}</>
         : <>Search volume, competition and bids: <b>Not available</b>. {ads.reason}</>}
     </p>
@@ -99,13 +101,13 @@ export function DataSourceLine({ ads }: { ads?: any }) {
 
 /** 12 months of Google Ads search volume. Months Google did not report are left empty, not drawn as 0. */
 export function MonthlyChart({ monthly }: { monthly: { year: number; month: number; searches: number | null }[] }) {
-  if (!monthly?.length) return <p className="text-xs text-slate-500">12-month history: {NA} (Google Ads gave no monthly data for this keyword).</p>;
+  if (!monthly?.length) return <p className="text-xs text-fg-muted">12-month history: {NA} (Google Ads gave no monthly data for this keyword).</p>;
   const data = monthly.map((m) => ({ label: `${MONTHS[m.month - 1]} ${String(m.year).slice(2)}`, searches: m.searches }));
   return (
     <div className="h-40 w-full" role="img" aria-label="Monthly searches over the last 12 months (Google Ads)">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -16 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgb(var(--chart-grid))" />
           <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={0} angle={-30} textAnchor="end" height={36} />
           <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
           <ChartTooltip formatter={(v: any) => (v === null || v === undefined ? NA : int(Number(v)))} />
@@ -116,7 +118,8 @@ export function MonthlyChart({ monthly }: { monthly: { year: number; month: numb
   );
 }
 
-const KIND: Record<string, "measured" | "estimate" | "unavailable"> = { measured: "measured", estimate: "estimate", unavailable: "unavailable" };
+const KIND: Record<string, "measured" | "search_observed" | "business_profile" | "estimate" | "unavailable"> = {
+  measured: "measured", search_observed: "search_observed", business_profile: "business_profile", estimate: "estimate", unavailable: "unavailable" };
 
 /** The structured part of a recommendation: measured facts separated from estimates and AI wording. */
 export function StructuredRec({ rec }: { rec: any }) {
@@ -128,11 +131,11 @@ export function StructuredRec({ rec }: { rec: any }) {
       {rec.supporting_data?.length > 0 && (
         <Section title="Supporting data">
           <table className="w-full text-left text-xs">
-            <thead><tr className="text-slate-500"><th className="py-1 pr-2 font-medium">Fact</th><th className="py-1 pr-2 font-medium">Value</th><th className="py-1 pr-2 font-medium">Type</th><th className="py-1 font-medium">Source</th></tr></thead>
+            <thead><tr className="text-fg-muted"><th className="py-1 pr-2 font-medium">Fact</th><th className="py-1 pr-2 font-medium">Value</th><th className="py-1 pr-2 font-medium">Type</th><th className="py-1 font-medium">Source</th></tr></thead>
             <tbody>{rec.supporting_data.map((d: any) => (
-              <tr key={d.label} className="border-t border-slate-100 dark:border-slate-800">
+              <tr key={d.label} className="border-t border-line">
                 <td className="py-1 pr-2">{d.label}</td><td className="py-1 pr-2 font-medium">{typeof d.value === "number" ? int(d.value) : show(d.value)}</td>
-                <td className="py-1 pr-2"><SourceBadge kind={KIND[d.kind] ?? "estimate"} /></td><td className="py-1 text-slate-500">{d.source}</td>
+                <td className="py-1 pr-2"><SourceBadge kind={KIND[d.kind] ?? "estimate"} /></td><td className="py-1 text-fg-muted">{d.source}</td>
               </tr>))}</tbody>
           </table>
         </Section>
@@ -141,8 +144,8 @@ export function StructuredRec({ rec }: { rec: any }) {
       {rec.expected_benefit && <Section title="Expected SEO benefit"><p>{rec.expected_benefit} <SourceBadge kind="estimate" /></p></Section>}
       {rec.related_keywords?.length > 0 && <Section title="Related keywords"><div className="flex flex-wrap gap-1">{rec.related_keywords.map((k: string) => <Badge key={k}>{k}</Badge>)}</div></Section>}
       {rec.related_pages?.length > 0 && <Section title="Related pages"><ul className="space-y-0.5">{rec.related_pages.map((u: string) => <li key={u} className="break-all text-xs">{u}</li>)}</ul></Section>}
-      <div className="flex flex-wrap gap-3 text-xs text-slate-500">
-        {rec.confidence && <span>Confidence: <b className="text-slate-700 dark:text-slate-200">{rec.confidence}</b></span>}
+      <div className="flex flex-wrap gap-3 text-xs text-fg-muted">
+        {rec.confidence && <span>Confidence: <b className="text-fg">{rec.confidence}</b></span>}
         {rec.evidence_source && <span>Evidence and source: {rec.evidence_source}</span>}
       </div>
     </div>
@@ -150,5 +153,5 @@ export function StructuredRec({ rec }: { rec: any }) {
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <div><div className="mb-1 text-xs font-medium uppercase text-slate-500">{title}</div>{children}</div>;
+  return <div><div className="mb-1 text-xs font-medium uppercase text-fg-muted">{title}</div>{children}</div>;
 }

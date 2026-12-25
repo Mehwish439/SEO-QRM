@@ -424,3 +424,19 @@ async def test_gemini_invalid_key_answer_400_is_an_auth_error(mock_http):
                                                                          "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID"}]}})
     res = await providers.check_connection({"provider": "gemini", "api_key": GEMINI_KEY})
     assert res["ok"] is False and res["error_type"] == "AIAuthError" and GEMINI_KEY not in res["message"]
+
+
+# ----------------------------------------------------------------------------- reported token usage (budgeting compares estimates with it)
+async def test_reported_usage_is_captured_per_provider(mock_http):
+    from app.ai_providers import usage
+    mock_http["handler"] = lambda r: httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                                                              "usage": {"prompt_tokens": 3813, "completion_tokens": 2586}})
+    await providers.chat({"provider": "groq", "api_key": GROQ_KEY, "model": "openai/gpt-oss-120b"}, "s", "p")
+    assert usage.last.get() == {"prompt_tokens": 3813, "completion_tokens": 2586, "finish": "stop"}
+    mock_http["handler"] = lambda r: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "hi"}]}, "finishReason": "STOP"}],
+                                                              "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 7}})
+    await providers.chat({"provider": "gemini", "api_key": GEMINI_KEY, "model": "gemini-2.0-flash"}, "s", "p")
+    assert usage.last.get() == {"prompt_tokens": 120, "completion_tokens": 7, "finish": "STOP"}
+    mock_http["handler"] = lambda r: _openai_ok()  # no usage reported: nothing is assumed
+    await providers.chat({"provider": "groq", "api_key": GROQ_KEY, "model": "x"}, "s", "p")
+    assert usage.last.get() is None

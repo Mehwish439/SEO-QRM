@@ -90,7 +90,7 @@ export function CrawlStatusBadge({ status }: { status: string }) {
 }
 
 function Score({ value }: { value: number | null | undefined }) {
-  if (value === null || value === undefined) return <span className="text-slate-400">–</span>;
+  if (value === null || value === undefined) return <span className="text-fg-subtle">–</span>;
   return <span className="font-semibold tabular-nums" style={{ color: scoreColor(value) }}>{fmtNum(value, 0)}</span>;
 }
 
@@ -101,7 +101,7 @@ function DistChart({ data, color, vertical }: { data: { name: string; value: num
     return (
       <ResponsiveContainer width="100%" height={Math.max(160, data.length * 30 + 30)}>
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" horizontal={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" horizontal={false} />
           <XAxis type="number" allowDecimals={false} tick={axisTick} />
           <YAxis type="category" dataKey="name" width={130} tick={axisTick} />
           <ChartTooltip contentStyle={tooltipStyle} cursor={{ fill: "#94a3b81a" }} />
@@ -113,7 +113,7 @@ function DistChart({ data, color, vertical }: { data: { name: string; value: num
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={data} margin={{ top: 4, right: 8, bottom: 4, left: -16 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
+        <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" vertical={false} />
         <XAxis dataKey="name" tick={axisTick} />
         <YAxis allowDecimals={false} tick={axisTick} />
         <ChartTooltip contentStyle={tooltipStyle} cursor={{ fill: "#94a3b81a" }} />
@@ -151,26 +151,26 @@ function PagesTab({ crawlId, base }: { crawlId: number; base: string }) {
   const columns: Column<any>[] = [
     { key: "url", header: "URL", sortKey: "url", render: (p) => (
       <div className="max-w-[26rem]">
-        <div className="truncate font-medium text-slate-900 dark:text-slate-100" title={p.url}>{shortUrl(p.url, base)}</div>
-        {p.title && <div className="truncate text-xs text-slate-500 dark:text-slate-400" title={p.title}>{p.title}</div>}
-        {p.redirect_to && <div className="truncate text-xs text-slate-500 dark:text-slate-400" title={p.redirect_to}>→ {shortUrl(p.redirect_to, base)}</div>}
+        <div className="truncate font-medium text-fg" title={p.url}>{shortUrl(p.url, base)}</div>
+        {p.title && <div className="truncate text-xs text-fg-muted" title={p.title}>{p.title}</div>}
+        {p.redirect_to && <div className="truncate text-xs text-fg-muted" title={p.redirect_to}>→ {shortUrl(p.redirect_to, base)}</div>}
       </div>
     ) },
     { key: "status", header: "Status", sortKey: "status", render: (p) => (p.blocked_by_robots ? <Badge tone="gray" title="Blocked by robots.txt">blocked</Badge> : <StatusCode code={p.status_code} error={p.error} />) },
-    { key: "indexable", header: "Indexable", render: (p) => (!p.is_html ? <span className="text-slate-400">–</span>
+    { key: "indexable", header: "Indexable", render: (p) => (!p.is_html ? <span className="text-fg-subtle">–</span>
       : p.indexable ? <Badge tone="green">yes</Badge>
-      : <span className="inline-flex items-center gap-1.5"><Badge tone="amber">no</Badge><span className="text-xs text-slate-500 dark:text-slate-400">{p.indexability_reason}</span></span>) },
+      : <span className="inline-flex items-center gap-1.5"><Badge tone="amber">no</Badge><span className="text-xs text-fg-muted">{p.indexability_reason}</span></span>) },
     { key: "depth", header: "Depth", sortKey: "depth", align: "right", tooltip: "Clicks from the start URL", render: (p) => p.depth ?? "–" },
     { key: "inlinks", header: "Inlinks", sortKey: "inlinks", align: "right", render: (p) => fmtInt(p.inlinks) },
     { key: "words", header: "Words", sortKey: "words", align: "right", render: (p) => (p.is_html ? fmtInt(p.word_count) : "–") },
     { key: "response", header: "Response", sortKey: "response", align: "right", render: (p) => fmtMs(p.response_ms) },
     { key: "size", header: "Size", sortKey: "size", align: "right", render: (p) => fmtBytes(p.size_bytes) },
-    { key: "issues", header: "Issues", sortKey: "issues", align: "right", render: (p) => (p.issue_count ? <Badge tone="amber">{p.issue_count}</Badge> : <span className="text-slate-400">0</span>) },
+    { key: "issues", header: "Issues", sortKey: "issues", align: "right", render: (p) => (p.issue_count ? <Badge tone="amber">{p.issue_count}</Badge> : <span className="text-fg-subtle">0</span>) },
     { key: "score", header: "Score", sortKey: "score", align: "right", render: (p) => <Score value={p.score} /> },
   ];
   return (
     <Card padded={false}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <SearchInput value={q} onChange={setQ} placeholder="Search URL or title…" />
         <Select value={status} onChange={(e) => setStatus(e.target.value)} className="h-8 w-auto text-xs" aria-label="Status filter">
           <option value="">All statuses</option>
@@ -217,14 +217,14 @@ function LinksTab({ crawlId, base }: { crawlId: number; base: string }) {
       </div>
     ) },
     { key: "target", header: "Target", render: (l) => <div className="max-w-[22rem] truncate"><Url href={l.target_url} label={shortUrl(l.target_url, base)} className="!break-normal" /></div> },
-    { key: "anchor", header: "Anchor text", render: (l) => <div className="max-w-[14rem] truncate" title={l.anchor ?? undefined}>{l.anchor || <span className="text-slate-400">(empty)</span>}</div> },
+    { key: "anchor", header: "Anchor text", render: (l) => <div className="max-w-[14rem] truncate" title={l.anchor ?? undefined}>{l.anchor || <span className="text-fg-subtle">(empty)</span>}</div> },
     { key: "type", header: "Type", render: (l) => <span className="inline-flex gap-1"><Badge tone={l.internal ? "blue" : "purple"}>{l.internal ? "internal" : "external"}</Badge>{l.nofollow && <Badge>nofollow</Badge>}</span> },
-    { key: "status", header: "Status", tooltip: "Status of the link target. A dash means the target was not checked.", render: (l) => (l.status === null && !l.error ? <span className="text-slate-400">–</span>
-      : <span className="inline-flex items-center gap-1.5"><StatusCode code={l.status} error={l.error} />{l.status === null && l.error && <span className="max-w-[10rem] truncate text-xs text-slate-500" title={l.error}>{l.error}</span>}</span>) },
+    { key: "status", header: "Status", tooltip: "Status of the link target. A dash means the target was not checked.", render: (l) => (l.status === null && !l.error ? <span className="text-fg-subtle">–</span>
+      : <span className="inline-flex items-center gap-1.5"><StatusCode code={l.status} error={l.error} />{l.status === null && l.error && <span className="max-w-[10rem] truncate text-xs text-fg-muted" title={l.error}>{l.error}</span>}</span>) },
   ];
   return (
     <Card padded={false}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <Select value={kind} onChange={(e) => setKind(e.target.value)} className="h-8 w-auto text-xs" aria-label="Link type">
           <option value="broken">Broken links</option>
           <option value="internal">Internal links</option>
@@ -263,7 +263,7 @@ function RedirectsTab({ crawlId, base }: { crawlId: number; base: string }) {
         <Link to={`/pages/${crawlId}/${r.page_id}`} title={r.url} className="max-w-[18rem] truncate font-medium text-brand-700 hover:underline dark:text-brand-300">{shortUrl(r.url, base)}</Link>
         {r.chain.map((c: string, i: number) => (
           <span key={i} className="inline-flex min-w-0 items-center gap-1.5">
-            <ArrowRight className="h-3 w-3 shrink-0 text-slate-400" />
+            <ArrowRight className="h-3 w-3 shrink-0 text-fg-subtle" />
             <span className="max-w-[18rem] truncate" title={c}>{shortUrl(c, base)}</span>
           </span>
         ))}
@@ -271,13 +271,13 @@ function RedirectsTab({ crawlId, base }: { crawlId: number; base: string }) {
     ) },
     { key: "status", header: "Status", render: (r) => <StatusCode code={r.status_code} /> },
     { key: "hops", header: "Hops", align: "right", render: (r) => (r.hops > 1 ? <Badge tone="amber">{r.hops}</Badge> : r.hops) },
-    { key: "loop", header: "Loop", render: (r) => (r.loop ? <Badge tone="red">loop</Badge> : <span className="text-slate-400">–</span>) },
-    { key: "final", header: "Final status", tooltip: "Status of the last URL in the chain, when it was crawled", render: (r) => (r.final_status === null || r.final_status === undefined ? <span className="text-slate-400" title="Final URL was not crawled">–</span> : <StatusCode code={r.final_status} />) },
+    { key: "loop", header: "Loop", render: (r) => (r.loop ? <Badge tone="red">loop</Badge> : <span className="text-fg-subtle">–</span>) },
+    { key: "final", header: "Final status", tooltip: "Status of the last URL in the chain, when it was crawled", render: (r) => (r.final_status === null || r.final_status === undefined ? <span className="text-fg-subtle" title="Final URL was not crawled">–</span> : <StatusCode code={r.final_status} />) },
     { key: "inlinks", header: "Inlinks", align: "right", tooltip: "Internal links still pointing at the redirecting URL", render: (r) => fmtInt(r.inlinks) },
   ];
   return (
     <Card padded={false}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <SearchInput value={q} onChange={setQ} placeholder="Search redirects…" />
       </div>
       <DataTable columns={columns} rows={rows.slice((page - 1) * 50, page * 50)} rowKey={(r) => r.page_id} dense
@@ -306,7 +306,7 @@ function DuplicatesTab({ crawlId, base }: { crawlId: number; base: string }) {
   const groups = data[current] ?? [];
   return (
     <Card padded={false}>
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-100 p-3 dark:border-slate-800">
+      <div className="flex flex-wrap gap-1.5 border-b border-line p-3">
         {types.map((t) => (
           <Button key={t} size="sm" variant={t === current ? "primary" : "secondary"} onClick={() => { setType(t); setShown(20); }}>
             {DUP_LABEL[t] ?? titleCase(t)} · {data[t].length}
@@ -314,7 +314,7 @@ function DuplicatesTab({ crawlId, base }: { crawlId: number; base: string }) {
         ))}
       </div>
       {!groups.length ? <EmptyState title="Nothing in this group" description="No pages were flagged for this duplicate type." /> : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="divide-y divide-line">
           {groups.slice(0, shown).map((g, i) => {
             const key = `${current}-${i}`;
             const expanded = !!open[key];
@@ -323,7 +323,7 @@ function DuplicatesTab({ crawlId, base }: { crawlId: number; base: string }) {
               <li key={key} className="p-3">
                 <div className="mb-1.5 flex flex-wrap items-center gap-2">
                   <Badge tone="amber">{g.count} pages</Badge>
-                  <span className="min-w-0 break-words text-sm font-medium text-slate-800 dark:text-slate-200">
+                  <span className="min-w-0 break-words text-sm font-medium text-fg">
                     {g.value ? `“${g.value}”` : current === "near_duplicate_content" ? "Very similar body text" : "Identical body text"}
                   </span>
                 </div>
@@ -341,7 +341,7 @@ function DuplicatesTab({ crawlId, base }: { crawlId: number; base: string }) {
         </ul>
       )}
       {groups.length > shown && (
-        <div className="border-t border-slate-100 p-3 text-center dark:border-slate-800">
+        <div className="border-t border-line p-3 text-center">
           <Button size="sm" onClick={() => setShown(shown + 20)}>Show more ({groups.length - shown} remaining)</Button>
         </div>
       )}
@@ -471,7 +471,7 @@ export default function Crawler() {
   const exportPath = `/crawls/${inspectedId}/export`;
 
   const historyColumns: Column<CrawlSummary>[] = [
-    { key: "id", header: "Crawl", render: (c) => <span className="font-medium text-slate-900 dark:text-slate-100">#{c.id}</span> },
+    { key: "id", header: "Crawl", render: (c) => <span className="font-medium text-fg">#{c.id}</span> },
     { key: "status", header: "Status", render: (c) => (
       <span className="inline-flex items-center gap-1.5">
         <CrawlStatusBadge status={c.status} />
@@ -480,8 +480,8 @@ export default function Crawler() {
       </span>
     ) },
     { key: "score", header: "Site Health", align: "right", render: (c) => (c.status !== "completed" ? <Score value={null} />
-      : c.health && c.health.score === null ? <span className="text-xs text-slate-400">Not available</span>
-        : <span title={c.health?.label ?? undefined}><Score value={headlineOf(c)} />{c.health?.legacy && <span className="ml-1 text-[10px] text-slate-500">v1</span>}</span>) },
+      : c.health && c.health.score === null ? <span className="text-xs text-fg-subtle">Not available</span>
+        : <span title={c.health?.label ?? undefined}><Score value={headlineOf(c)} />{c.health?.legacy && <span className="ml-1 text-[10px] text-fg-muted">v1</span>}</span>) },
     { key: "pages", header: "URLs", align: "right", render: (c) => fmtInt(c.pages_crawled) },
     { key: "issues", header: "Critical / high", align: "right", render: (c) => (c.issues_by_severity ? `${fmtInt(c.issues_by_severity.critical)} / ${fmtInt(c.issues_by_severity.high)}` : "–") },
     { key: "date", header: "Date", render: (c) => <span title={timeAgo(c.finished_at ?? c.created_at)}>{fmtDateTime(c.finished_at ?? c.started_at ?? c.created_at)}</span> },
@@ -500,7 +500,7 @@ export default function Crawler() {
 
   return (
     <>
-      <PageHeader icon={<FileSearchIcon />} title="Website Crawler" description={<>Crawl <span className="font-medium text-slate-700 dark:text-slate-200">{site.url}</span> and inspect every URL, link, redirect and duplicate.</>}
+      <PageHeader icon={<FileSearchIcon />} title="Website Crawler" description={<>Crawl <span className="font-medium text-fg">{site.url}</span> and inspect every URL, link, redirect and duplicate.</>}
         actions={inspectedId !== null && (
           <ExportMenu formats={[
             { label: "Pages (CSV)", path: exportPath, query: { dataset: "pages", format: "csv" } },
@@ -526,8 +526,8 @@ export default function Crawler() {
               <Button size="sm" variant="primary" icon={<Play className="h-3.5 w-3.5" />} loading={start.isPending} onClick={() => start.mutate()}>Start crawl</Button>
             </>}>
             {showOptions ? <CrawlConfigForm value={cfg} onChange={setCfg} /> : (
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-                <span>Up to <b className="font-semibold">{fmtInt(Number(cfg.max_urls) || 0)}</b> URLs</span>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-fg-muted">
+                <span>Up to <b className="font-semibold">{cfg.max_urls != null ? fmtInt(Number(cfg.max_urls)) : "–"}</b> URLs</span>
                 <span>Depth ≤ <b className="font-semibold">{cfg.max_depth ?? "–"}</b></span>
                 <span><b className="font-semibold">{cfg.concurrency ?? "–"}</b> parallel requests</span>
                 <span>{cfg.respect_robots ? "Respects robots.txt" : "Ignores robots.txt"}</span>
@@ -548,9 +548,9 @@ export default function Crawler() {
         {inspectedId !== null && (
           <section>
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Crawl #{inspectedId}</h2>
+              <h2 className="text-sm font-semibold text-fg">Crawl #{inspectedId}</h2>
               {inspected && <CrawlStatusBadge status={inspected.status} />}
-              <span className="text-xs text-slate-500 dark:text-slate-400">{fmtInt(inspected?.pages_crawled)} URLs · {fmtDateTime(inspected?.finished_at ?? inspected?.created_at)}</span>
+              <span className="text-xs text-fg-muted">{fmtInt(inspected?.pages_crawled)} URLs · {fmtDateTime(inspected?.finished_at ?? inspected?.created_at)}</span>
             </div>
             {stats.limit_reached && (
               <div className="mb-3"><Notice tone="warn">This crawl stopped at its URL limit, so parts of the site were not crawled. Raise “Max URLs” in the crawl options for full coverage.</Notice></div>
@@ -582,7 +582,7 @@ export default function Crawler() {
           <Button onClick={() => setToDelete(null)}>Keep crawl</Button>
           <Button variant="danger" loading={remove.isPending} onClick={() => toDelete && remove.mutate(toDelete.id)}>Delete crawl</Button>
         </>}>
-        <p className="text-sm text-slate-600 dark:text-slate-300">
+        <p className="text-sm text-fg-muted">
           This permanently removes the crawl's {fmtInt(toDelete?.pages_crawled)} URLs, links and issues. Score history for this crawl is lost. This cannot be undone.
         </p>
         {remove.error && <div className="mt-3"><ErrorBox error={remove.error} /></div>}

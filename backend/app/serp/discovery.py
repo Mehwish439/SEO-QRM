@@ -22,9 +22,12 @@ from urllib.parse import urlsplit
 from ..crawler.urls import registrable_domain
 from ..keywords import research
 from ..keywords import strategy as kw_strategy
-from . import analyzer, insight
+from . import analyzer, insight, relevance
 
-VERSION = 1
+VERSION = 2  # 2: results are qualified for relevance before they are called competitors
+# Fewer relevant results than this and the sample is not evidence: the same "3 of n results" bar the SERP intent and common-topic
+# rules already use (insight.intent, common_topics). Below it an opportunity is never more than Low confidence.
+MIN_RELEVANT = 3
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 20
 MIN_GSC_IMPRESSIONS = 5
@@ -71,26 +74,45 @@ def candidates(inputs: dict) -> list[dict]:
         out.append({"query": norm(q), "sources": [{"source": source, "detail": detail}], **extra})
 
     svc, places, country = inputs["services"], inputs["places"], inputs.get("country_name")
+    web = inputs.get("services_source") == "website"  # no Business Profile services: the services detected on the website (reviewed by the user)
+    src, what = ("website", "service detected on the website") if web else ("business_profile", "verified service")
     for s in svc[:8]:
-        add(s, "business_profile", f"verified service “{s}”", service=s, kind="service")
-        add(f"{s} near me", "business_profile", f"verified service “{s}” (local search)", service=s, kind="location")
-        add(f"{s} cost", "business_profile", f"verified service “{s}” (price research)", service=s, kind="commercial")
-        add(f"how much does {s} cost", "business_profile", f"verified service “{s}” (customer question)", service=s, kind="question")
-        add(f"best {s} company", "business_profile", f"verified service “{s}” (comparison)", service=s, kind="commercial")
+        add(s, src, f"{what} “{s}”", service=s, kind="service")
+        add(f"{s} cost", src, f"{what} “{s}” (price research)", service=s, kind="commercial")
+        add(f"how much does {s} cost", src, f"{what} “{s}” (customer question)", service=s, kind="question")
         for p in places[:2]:
-            add(f"{s} {p}", "business_profile", f"verified service “{s}” in verified location “{p}”", service=s, place=p, kind="location")
-            add(f"hire {s} {p}", "business_profile", f"verified service “{s}” in “{p}”", service=s, place=p, kind="transactional")
-        if not places and country:
-            add(f"{s} {country}", "business_profile", f"verified service “{s}” in the project's market ({country})", service=s, kind="location")
+            add(f"{s} {p}", src, f"{what} “{s}” in the target market “{p}”", service=s, place=p, kind="location")
+            add(f"best {s} company {p}", src, f"{what} “{s}” in “{p}” (comparison)", service=s, place=p, kind="commercial")
+            add(f"hire {s} {p}", src, f"{what} “{s}” in “{p}”", service=s, place=p, kind="transactional")
+        if not places:
+            # "near me" is not generated: a metasearch engine cannot set the searcher's location, so its answer would not be local
+            add(f"best {s} company", src, f"{what} “{s}” (comparison)", service=s, kind="commercial")
+            if country:
+                add(f"{s} {country}", src, f"{what} “{s}” in the project's market ({country})", service=s, kind="location")
     for q, m in sorted((inputs.get("gsc") or {}).items(), key=lambda kv: -(kv[1].get("impressions") or 0))[:150]:
         if (m.get("impressions") or 0) >= MIN_GSC_IMPRESSIONS:
-            add(q, "search_console", f"{m['impressions']} impressions, average position {m.get('position')} (Search Console)", gsc=m)
+            detail = f"{m['impressions']} impressions, average position {m.get('position')} (Search Console)"
+            add(q, "search_console", detail, gsc=m)
+            _localised(add, q, places, "search_console", detail, gsc=m)
     for r in inputs.get("keywords") or []:
         if r.get("off_topic") or r.get("brand") or not r.get("keyword"):
             continue
-        add(r["keyword"], "keyword_research", f"keyword research run #{inputs.get('kw_job_id')} ({r.get('priority') or 'unscored'} priority)",
-            kw_row={k: r.get(k) for k in ("intent", "priority", "target_url", "score", "cluster", "relevance")})
+        detail = f"keyword research run #{inputs.get('kw_job_id')} ({r.get('priority') or 'unscored'} priority)"
+        row = {k: r.get(k) for k in ("intent", "priority", "target_url", "score", "cluster", "relevance")}
+        add(r["keyword"], "keyword_research", detail, kw_row=row)
+        _localised(add, r["keyword"], places, "keyword_research", detail, kw_row=row)
     return out
+
+
+NEAR_ME = re.compile(r"\b(near me|nearby|near my location|close to me|in my area|around me)\b", re.I)
+
+
+def _localised(add, q: str, places: list[str], source: str, detail: str, **extra: Any) -> None:
+    """A "near me" search from Search Console or keyword research, searched with the target market's place instead: the provider
+    cannot know where a searcher stands, but the target market is known. The original wording is kept (and rejected with the reason)."""
+    if places and NEAR_ME.search(q):
+        local = " ".join(NEAR_ME.sub(" ", q).split() + [places[0]])
+        add(local, source, f"{detail}; “near me” searched as “{places[0]}”, the project's target market", place=places[0], **extra)
 
 
 def select_queries(cands: list[dict], inputs: dict, limit: int = DEFAULT_LIMIT) -> tuple[list[dict], list[dict], list[dict]]:
@@ -107,6 +129,11 @@ def select_queries(cands: list[dict], inputs: dict, limit: int = DEFAULT_LIMIT) 
         if _is_brand(q, domain, site_name):
             rejected.append({"query": q, "reason": "Branded search: people already looking for this business (navigational)."})
             continue
+        if NEAR_ME.search(q):
+            rejected.append({"query": q, "reason": "“Near me” results depend on where the searcher stands, which the search provider cannot set, so they "
+                                                   "would not show the target market" + (" (searched with the target market's place instead)." if places else
+                                                                                           "; save a target city to search it locally.")})
+            continue
         foreign = kw_strategy.other_places(q, places) if places else []
         if foreign:
             rejected.append({"query": q, "reason": f"Names a place outside the verified market ({', '.join(foreign[:2])})."})
@@ -114,7 +141,8 @@ def select_queries(cands: list[dict], inputs: dict, limit: int = DEFAULT_LIMIT) 
         svc = c.get("service") or kw_strategy.service_match(q, services)
         best = max((research.page_relevance(q, p) for p in pages), default=0.0)
         if svc:
-            relevance, why = "verified_service", f"Matches the verified service “{svc}”."
+            relevance, why = (("website_service", f"Matches the service “{svc}” detected on the website.") if inputs.get("services_source") == "website"
+                              else ("verified_service", f"Matches the verified service “{svc}”."))
         elif c["sources"][0]["source"] == "search_console" and best >= PARTIAL_MATCH:
             relevance, why = "measured", "People already find the website for this search (Search Console) and the website covers the topic."
         elif best >= PAGE_MATCH:
@@ -147,6 +175,7 @@ def select_queries(cands: list[dict], inputs: dict, limit: int = DEFAULT_LIMIT) 
         p["intent_by"] = "keyword research" if _research_intent(p) else "rules"
         p["local"] = bool(intents.get("local"))
         p["kind"] = p.get("kind") or _kind(p["query"], p["intent"], p["local"])
+        p["in_market"] = bool(places) and any(f" {pl} " in f" {p['query']} " for pl in places)
         p["rank_score"] = _rank(p)
     pool.sort(key=lambda x: -x["rank_score"])
     # keep variety: at most two searches per target page and three per service in one run
@@ -174,7 +203,8 @@ def select_queries(cands: list[dict], inputs: dict, limit: int = DEFAULT_LIMIT) 
     return selected, rest[:40], rejected[:80]
 
 
-RANK = {"website_content": 1, "measured": 2, "verified_service": 3}
+RANK = {"website_content": 1, "measured": 2, "website_service": 3, "verified_service": 3}
+SERVICE_REL = ("verified_service", "website_service")
 
 
 def _research_intent(p: dict) -> str | None:
@@ -202,15 +232,21 @@ def _rank(p: dict) -> float:
     imp = (p.get("gsc") or {}).get("impressions") or 0
     s += min(25.0, imp / 20)
     s += {"transactional": 12, "commercial": 10, "informational": 4}.get(p["intent"], 2) + (4 if p.get("local") else 0)
+    s += 6 if p.get("in_market") else 0  # names the target market: its results can show local competitors
     if (p.get("kw_row") or {}).get("priority") == "High":
         s += 6
     return round(s, 1)
 
 
-def missing_info(has_profile: bool, inp: dict, gsc_connected: bool, kw_job: bool, crawl: bool) -> list[str]:
-    out = list(inp.get("missing") or []) if has_profile else ["Business Profile: none has been built for this project, so no verified services "
-                                                              "or locations are available. Queries come only from Search Console and keyword "
-                                                              "research, and each must match the website's own content."]
+def missing_info(has_profile: bool, inp: dict, gsc_connected: bool, kw_job: bool, crawl: bool, website_services: bool = False) -> list[str]:
+    """What is missing for discovery. The Business Profile is optional: without it the services detected on the website are used."""
+    if has_profile:
+        out = list(inp.get("missing") or [])
+    elif website_services:
+        out = list(inp.get("missing_market") or [])
+    else:
+        out = ["Services: none detected on the website (crawl the service pages, or add your services in the competitor service review), so "
+               "queries come only from Search Console and keyword research, and each must match the website's own content."]
     if not gsc_connected:
         out.append("Search Console: no data for this project, so no measured searches are used.")
     if not kw_job:
@@ -248,16 +284,26 @@ def analyse(q: dict, found: dict | None, inputs: dict) -> dict:
     provider = (found or {}).get("provider")
     own = [r for r in results if registrable_domain(urlsplit(r.get("url") or "").hostname or "") == domain and _in_scope(r.get("url"), inputs)]
     others = [r for r in results if r not in own]
-    comps = []
-    for r in others[:10]:
+    # every other result is judged for relevance before it is called a competitor (nothing is dropped: all are listed with the reason)
+    ctx = relevance_context(q, inputs)
+    checked = []
+    for r in others[:20]:
         dom = registrable_domain(urlsplit(r.get("url") or "").hostname or "")
         ptype, reason = insight.page_type(r.get("url") or "", r.get("title"))
-        comps.append({"position": r.get("position"), "url": r.get("url"), "domain": dom, "title": r.get("title"), "snippet": (r.get("snippet") or "")[:240],
-                      "page_type": ptype, "page_type_reason": reason, "result_type": r.get("result_type"),
-                      "known_competitor": dom in inputs.get("competitor_domains", set())})
-    formats = Counter(c["page_type"] for c in comps)
-    serp_int = kw_strategy.serp_intent(q["query"], results, places, domain) if results else None
-    topics = common_topics(q["query"], results)
+        ev = relevance.evaluate(r, ctx)
+        checked.append({"position": r.get("position"), "url": r.get("url"), "domain": dom, "title": r.get("title"), "snippet": (r.get("snippet") or "")[:240],
+                        "page_type": ptype, "page_type_reason": reason, "result_type": r.get("result_type"), "source": r.get("source"),
+                        "known_competitor": dom in inputs.get("competitor_domains", set()), "category": ev["category"],
+                        "category_label": ev["category_label"], "category_reason": ev["category_reason"], "relevance_score": ev["score"],
+                        "relevance_parts": ev["parts"], "location": ev["location"], "service_match": ev["service_match"],
+                        "offers_service": ev["offers_service"], "reasons": ev["reasons"]})
+    comps = [c for c in checked if c["category"] in relevance.COMPETITORS][:10]
+    relevant = [c for c in checked if c["category"] in relevance.QUALIFIED]
+    relevant_results = [r for r, c in zip(others[:20], checked, strict=True) if c["category"] in relevance.QUALIFIED]
+    excluded = Counter(c["category_label"] for c in checked if c["category"] not in relevance.QUALIFIED)
+    formats = Counter(c["page_type"] for c in relevant[:10])
+    serp_int = kw_strategy.serp_intent(q["query"], own + relevant_results, places, domain) if relevant_results or own else None
+    topics = common_topics(q["query"], relevant_results)  # topics and gaps come from relevant results only
     # the page that should target it: keyword research mapping, then the Search Console page, then on-page relevance
     match = _match_page(q, pages, inputs)
     gaps = []
@@ -269,17 +315,21 @@ def analyse(q: dict, found: dict | None, inputs: dict) -> dict:
         gaps = [t["topic"] for t in topics][:6]
     action = _action(q, match, gaps, serp_int, formats, pages)
     measured = (q.get("gsc") or {}).get("impressions")
-    priority = ("High" if q["relevance"] == "verified_service" and q["intent"] in ("transactional", "commercial") or (measured or 0) >= 100
-                else "Medium" if q["relevance"] in ("verified_service", "measured") or (measured or 0) >= 20 else "Low")
+    priority = ("High" if q["relevance"] in SERVICE_REL and q["intent"] in ("transactional", "commercial") or (measured or 0) >= 100
+                else "Medium" if q["relevance"] in (*SERVICE_REL, "measured") or (measured or 0) >= 20 else "Low")
     if not results:
         confidence, conf_why = "Low", "No search results were collected for this query."
+    elif len(relevant) < MIN_RELEVANT:
+        confidence, conf_why = "Low", (f"Only {len(relevant)} of {len(others)} other results are relevant to this search"
+                                       + (f" ({', '.join(f'{n} {k.lower()}' for k, n in excluded.most_common())} set aside)" if excluded else "")
+                                       + f"; at least {MIN_RELEVANT} are needed before the sample counts as evidence.")
     elif q["relevance"] == "website_content" or len(results) < 5:
         confidence, conf_why = "Medium", ("Relevance comes from the website's content, not a verified Business Profile."
                                           if q["relevance"] == "website_content" else f"Only {len(results)} results were collected.")
     else:
         confidence, conf_why = "High", "Relevant to a verified service or a measured search, with a full page of results."
     value = []
-    if q["relevance"] == "verified_service":
+    if q["relevance"] in SERVICE_REL:
         value.append(f"Directly about a service the business offers ({q['service']}).")
     if measured:
         g = q["gsc"]
@@ -297,12 +347,23 @@ def analyse(q: dict, found: dict | None, inputs: dict) -> dict:
                  "error": (found or {}).get("error"), "from_previous_run": (found or {}).get("from_previous_run"),
                  "note": NOT_RANKINGS.format(provider=provider or "the provider")},
         "own_results": [{"position": r.get("position"), "url": r.get("url")} for r in own[:3]],
-        "competitors": comps, "formats": dict(formats.most_common()), "common_topics": topics,
+        "competitors": comps, "serp_results": checked, "relevant_results": len(relevant), "excluded_results": dict(excluded.most_common()),
+        "direct_competitors": sum(1 for c in comps if c["category"] == "direct_competitor"),
+        "formats": dict(formats.most_common()), "common_topics": topics,
         "matching_page": match and {k: match.get(k) for k in ("url", "title", "type", "type_label", "match", "score")},
         "content_gaps": gaps, "action": action, "priority": priority, "confidence": confidence, "confidence_reason": conf_why,
         "value": value or ["No measured demand is available for this search; it is kept for its relevance to the website."],
         "metrics_note": NO_METRICS,
     }
+
+
+def relevance_context(q: dict, inputs: dict) -> dict:
+    """What each result of this query is compared with: the query, the verified services, the target market and the intent."""
+    mkt = inputs.get("market") or {}
+    return relevance.context(q["query"], services=inputs.get("services") or [], places=inputs.get("places") or [],
+                             region=inputs.get("region"), region_name=inputs.get("region_name"), country=mkt.get("country"),
+                             country_name=mkt.get("country_name") or inputs.get("country_name"), lang=mkt.get("lang"), intent=q.get("intent"),
+                             own_domain=inputs.get("domain"), known_competitors=inputs.get("competitor_domains") or set())
 
 
 def _in_scope(url: str | None, inputs: dict) -> bool:
@@ -341,10 +402,10 @@ def _action(q: dict, match: dict | None, gaps: list[str], serp_int: dict | None,
         return {"type": "expand", "label": "Expand a related page", "page": match["url"],
                 "detail": f"{match['url']} partly covers this search: add a section about “{q['query']}” instead of creating a competing page.{gap_txt}",
                 "new_page": False}
-    if q["intent"] in ("transactional", "commercial") and q["relevance"] == "verified_service" and not wants_article:
+    if q["intent"] in ("transactional", "commercial") and q["relevance"] in SERVICE_REL and not wants_article:
         return {"type": "new_page", "label": "Create a page", "detail": f"No page on the website covers “{q['query']}”, a verified service. "
                 f"A dedicated service page is justified.{gap_txt}", "new_page": True}
-    if q["intent"] in ("transactional", "commercial") and q["relevance"] != "verified_service" and not wants_article:
+    if q["intent"] in ("transactional", "commercial") and q["relevance"] not in SERVICE_REL and not wants_article:
         return {"type": "confirm_service", "label": "Confirm the service first",
                 "detail": f"No page covers “{q['query']}” and the Business Profile does not verify this service. If the business offers it, add it to the "
                           f"Business Profile and create one dedicated page for it; if not, ignore this search.{gap_txt}", "new_page": False}
@@ -356,24 +417,31 @@ def _action(q: dict, match: dict | None, gaps: list[str], serp_int: dict | None,
 
 # ------------------------------------------------------------------------------------------------- 3. collection
 async def collect(serp_cfg: dict, queries: list[dict], country: str, lang: str, previous: dict[str, dict] | None = None,
-                  progress=None) -> tuple[dict[str, dict], dict]:
-    """Search each query once (the provider cache answers repeats). Stops at the first provider failure so a blocked or
-    rate-limited provider is not hammered; queries not searched reuse the previous successful run's results, marked as such."""
+                  progress=None, market_key: str | None = None) -> tuple[dict[str, dict], dict]:
+    """Search each query once (the provider cache answers repeats, per market). Stops at the first provider failure so a blocked or
+    rate-limited provider is not hammered; queries not searched reuse the previous successful run's results, marked as such.
+    Partial SearXNG answers (some engines failed) are kept and counted."""
     out: dict[str, dict] = {}
-    status = {"provider": serp_cfg.get("provider", "none"), "searched": 0, "cached": 0, "failed": None, "reused": 0}
+    status = {"provider": serp_cfg.get("provider", "none"), "searched": 0, "cached": 0, "failed": None, "failed_kind": None, "reused": 0,
+              "partial": 0, "engines_failed": {}}
     for i, q in enumerate(queries):
         if status["failed"]:
             break
         if progress:
             progress(i, len(queries), q["query"])
         try:
-            found = await analyzer.search(serp_cfg, q["query"], country, lang)
+            found = await analyzer.search(serp_cfg, q["query"], country, lang, **({"market_key": market_key} if market_key else {}))
         except analyzer.SerpError as exc:
             status["failed"] = str(exc) or "no response"
+            status["failed_kind"] = getattr(exc, "kind", None)
             out[q["query"]] = {"status": "failed", "error": status["failed"], "results": [], "provider": status["provider"]}
             break
         status["searched"] += 1
         status["cached"] += 1 if found.get("cached") else 0
+        if found.get("partial"):
+            status["partial"] += 1
+            for e in found.get("engines_failed") or []:
+                status["engines_failed"][e["engine"]] = e["reason"]
         out[q["query"]] = {**found, "status": "collected" if found["results"] else "no_results"}
     for q in queries:
         cur = out.get(q["query"])
@@ -409,6 +477,17 @@ def load_inputs(db, site, country: str | None, lang: str | None) -> dict:
     lists = _profile_lists(profile)
     mkt = market_service.resolve(db, site, country, lang, profile)
     inp = comp_service.discovery_inputs(lists, mkt, profile is not None)
+    services_source, missing_market = "business_profile", []
+    if not inp["services"]:  # no Business Profile services: use the services detected on the website, as competitor discovery does
+        from ..api.keyword_agent import competitor_market
+        from ..services import service_review
+
+        web = comp_service.provisional_inputs(service_review.effective(db, site)["services"], competitor_market(mkt))
+        if web["services"]:
+            services_source = "website"
+            missing_market = [m for m in web["missing"] if m.startswith("Saved target market")]
+            inp = dict(inp, services=web["services"], places=web["places"] if web["country"] else [],
+                       country_name=web["country_name"] or inp["country_name"])
     domain = registrable_domain(urlsplit(site.url).hostname or "")
     home_path = site_scope.path_prefix(site.url)
     crawl = db.scalar(select(Crawl).where(Crawl.site_id == site.id, Crawl.competitor_id.is_(None), Crawl.status == "completed").order_by(Crawl.id.desc()))
@@ -426,13 +505,14 @@ def load_inputs(db, site, country: str | None, lang: str | None) -> dict:
     kw_rows = [r for r in ((job.result or {}).get("keywords") or []) if isinstance(r, dict)] if job is not None else []
     comp_domains = {c.domain for c in comp_service.active_competitors(db, site.id) if getattr(c, "domain", None)}
     return {"site_id": site.id, "domain": domain, "site_name": site.name, "home_path": home_path, "market": {k: mkt[k] for k in (
-            "country", "lang", "country_name", "language_name", "country_source", "lang_source", "assumed")},
+            "country", "lang", "country_name", "language_name", "country_source", "lang_source", "assumed", "label")},
+            "region": mkt.get("region"), "region_name": mkt.get("region_name"), "market_key": market_service.cache_key(mkt),
             "services": inp["services"], "places": inp["places"], "categories": inp["categories"], "country_name": inp["country_name"],
             "locations": lists["locations"], "audience": lists["audience"], "missing_profile": inp["missing"], "has_profile": profile is not None,
             "profile_date": prof.created_at.date().isoformat() if prof is not None else None,
             "crawl_id": crawl.id if crawl else None, "pages": pages, "gsc": gsc, "gsc_connected": bool(gsc),
             "keywords": kw_rows, "kw_job_id": job.id if job else None, "competitor_domains": comp_domains,
-            "ignored_placeholders": inp.get("ignored_placeholders") or []}
+            "ignored_placeholders": inp.get("ignored_placeholders") or [], "services_source": services_source, "missing_market": missing_market}
 
 
 def previous_results(db, site_id: int, country: str, lang: str) -> tuple[dict[str, dict], int | None]:
@@ -463,10 +543,12 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
     if ctx:
         ctx.update(0.1, "Discovering search queries from the project's verified information", force=True)
     sel, more, rejected = select_queries(candidates(inputs), inputs, max(1, min(MAX_LIMIT, limit)))
-    missing = missing_info(inputs["has_profile"], {"missing": inputs["missing_profile"]}, inputs["gsc_connected"], bool(inputs["kw_job_id"]),
-                           bool(inputs["crawl_id"]))
+    missing = missing_info(inputs["has_profile"] and inputs.get("services_source") != "website",
+                           {"missing": inputs["missing_profile"], "missing_market": inputs.get("missing_market")}, inputs["gsc_connected"],
+                           bool(inputs["kw_job_id"]), bool(inputs["crawl_id"]), website_services=inputs.get("services_source") == "website")
     base = {"version": VERSION, "site_id": site_id, "market": inputs["market"], "started_at": now_iso(), "missing": missing,
-            "inputs": {"services": inputs["services"], "places": inputs["places"], "locations": inputs["locations"], "audience": inputs["audience"],
+            "inputs": {"services": inputs["services"], "services_source": inputs.get("services_source"), "places": inputs["places"],
+                       "locations": inputs["locations"], "audience": inputs["audience"],
                        "has_profile": inputs["has_profile"], "profile_date": inputs["profile_date"], "crawl_id": inputs["crawl_id"],
                        "pages": len(inputs["pages"]), "gsc_queries": len(inputs["gsc"]), "keyword_job": inputs["kw_job_id"],
                        "ignored_placeholders": inputs["ignored_placeholders"]},
@@ -486,12 +568,14 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
         if ctx:
             ctx.update(0.15 + 0.75 * i / max(1, n), f"Searching {i + 1}/{n}: {q}")
 
-    found, status = await collect(serp_cfg, sel, inputs["market"]["country"], inputs["market"]["lang"], prev, progress)
+    found, status = await collect(serp_cfg, sel, inputs["market"]["country"], inputs["market"]["lang"], prev, progress,
+                                  market_key=inputs.get("market_key"))
     opps = [analyse(q, found.get(q["query"]), inputs) for q in sel]
     order = {"High": 0, "Medium": 1, "Low": 2}
     opps.sort(key=lambda o: (order[o["priority"]], order[o["confidence"]], -(o["search_console"] or {}).get("impressions", 0)))
-    samples = {q: {k: v.get(k) for k in ("provider", "results", "collected_at", "query")} for q, v in found.items()
-               if v.get("status") == "collected" and not v.get("from_previous_run")}
+    # raw provider answers and the results set aside (malformed / redirect / duplicate URLs) are kept apart from the cleaned results
+    samples = {q: {k: v.get(k) for k in ("provider", "results", "collected_at", "query", "raw_results", "rejected_results", "engines_failed")}
+               for q, v in found.items() if v.get("status") == "collected" and not v.get("from_previous_run")}
     collected = sum(1 for o in opps if o["serp"]["results"] and not o["serp"]["from_previous_run"])
     reused = f" {status['reused']} quer{'y' if status['reused'] == 1 else 'ies'} show the previous run's results (#{prev_job}), marked with their date." \
         if status["reused"] else ""
@@ -502,5 +586,8 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
                               + reused)
     else:
         st, msg = "completed", f"{collected} of {len(opps)} queries returned results from {provider}."
+    if status.get("partial"):
+        msg += (f" {status['partial']} answer(s) were partial: some SearXNG engines did not answer "
+                f"({', '.join(f'{e} – {r}' for e, r in list(status['engines_failed'].items())[:5])}); the other engines' results were kept.")
     return {**base, "status": st, "message": msg, "provider": provider, "collection": status, "previous_job": prev_job,
             "opportunities": opps, "serp_samples": samples, "finished_at": now_iso()}

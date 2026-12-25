@@ -3,8 +3,9 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, CircleAlert, CircleX, FileText, Gauge } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import {
-  Badge, Button, Card, Checkbox, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, KeyValue, Notice, PageHeader, ScoreRing, Spinner, Textarea, Url,
+  Badge, Button, Card, Checkbox, type Column, DataBadge, DataTable, EmptyState, ErrorBox, Field, Input, KeyValue, Notice, PageHeader, ScoreRing, Spinner, Tabs, Textarea, Url,
 } from "../components/ui";
+import { BriefTab, DraftsTab, GenerateTab, LinksTab, OptimizeTab } from "../components/contentStudio";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, fmtPct, shortUrl } from "../lib/format";
@@ -25,7 +26,7 @@ function Chip({ children, tone, title }: { children: ReactNode; tone?: "good" | 
     <span title={title} className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs ${
       tone === "good" ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
       : tone === "bad" ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-      : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"}`}>{children}</span>
+      : "border-line bg-surface-2 text-fg"}`}>{children}</span>
   );
 }
 
@@ -42,20 +43,20 @@ function CheckGroup({ status, checks }: { status: string; checks: any[] }) {
   return (
     <div>
       <button className="flex w-full items-center justify-between gap-2 py-1.5 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">{meta.icon}{meta.label}
-          <span className="rounded-full bg-slate-100 px-1.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{checks.length}</span></span>
-        <span className="text-xs text-slate-500 dark:text-slate-400">{open ? "Hide" : "Show"}</span>
+        <span className="flex items-center gap-2 text-sm font-semibold text-fg">{meta.icon}{meta.label}
+          <span className="rounded-full bg-surface-3 px-1.5 text-xs font-medium text-fg-muted">{checks.length}</span></span>
+        <span className="text-xs text-fg-muted">{open ? "Hide" : "Show"}</span>
       </button>
       {open && (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="divide-y divide-line">
           {checks.map((c) => (
             <li key={c.id} className="py-2 pl-6">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="text-sm font-medium text-slate-800 dark:text-slate-200">{c.label}</span>
-                <span className="text-xs text-slate-400" title="Weight of this check in the score">weight {c.weight}</span>
+                <span className="text-sm font-medium text-fg">{c.label}</span>
+                <span className="text-xs text-fg-subtle" title="Weight of this check in the score">weight {c.weight}</span>
               </div>
-              <div className="break-words text-xs text-slate-500 dark:text-slate-400">{c.detail}</div>
-              {c.recommendation && <div className="mt-1 text-xs text-slate-700 dark:text-slate-300"><span className="font-medium">Fix:</span> {c.recommendation}</div>}
+              <div className="break-words text-xs text-fg-muted">{c.detail}</div>
+              {c.recommendation && <div className="mt-1 text-xs text-fg"><span className="font-medium">Fix:</span> {c.recommendation}</div>}
             </li>
           ))}
         </ul>
@@ -64,7 +65,36 @@ function CheckGroup({ status, checks }: { status: string; checks: any[] }) {
   );
 }
 
+type StudioTab = "generate" | "optimize" | "brief" | "links" | "drafts" | "analyse";
+const STUDIO_TABS: { id: StudioTab; label: string }[] = [
+  { id: "generate", label: "Generate content" }, { id: "optimize", label: "Optimise a page" }, { id: "brief", label: "Content brief" },
+  { id: "links", label: "Internal links" }, { id: "drafts", label: "Drafts & approval" }, { id: "analyse", label: "Analyse a draft" },
+];
+
+/** Content workspace (Stage 4): tabs on the existing Content page; the original analyser is the "Analyse a draft" tab, unchanged. */
 export default function Content() {
+  const { site } = useSite();
+  const [tab, setTab] = useState<StudioTab>(site ? "generate" : "analyse");
+  return (
+    <div>
+      <PageHeader icon={<PenLineIcon />} title="Content Studio"
+        description="Generate, optimise and review content from your project's evidence. Nothing is published automatically." />
+      <Tabs tabs={STUDIO_TABS} value={tab} onChange={setTab} />
+      <div className="mt-3">
+        {tab === "analyse" ? <AnalyseDraft />
+          : !site ? <Card><EmptyState title="Choose a project" description="Content Studio writes from a project's own crawl, Business Profile and research." /></Card>
+          : tab === "generate" ? <GenerateTab siteId={site.id} />
+          : tab === "optimize" ? <OptimizeTab siteId={site.id} />
+          : tab === "brief" ? <BriefTab siteId={site.id} />
+          : tab === "links" ? <LinksTab siteId={site.id} />
+          : <DraftsTab siteId={site.id} />}
+      </div>
+    </div>
+  );
+}
+
+/** The original Content Optimization analyser (heuristic score of a pasted draft). */
+function AnalyseDraft() {
   const { site } = useSite();
   const [keyword, setKeyword] = useState("");
   const [title, setTitle] = useState("");
@@ -110,7 +140,7 @@ export default function Content() {
   const canAnalyze = !!keyword.trim() && !!content.trim() && !tooMany;
 
   const termColumns: Column<any>[] = [
-    { key: "term", header: "Term", render: (t) => <span className="font-medium text-slate-900 dark:text-slate-100">{t.term}</span> },
+    { key: "term", header: "Term", render: (t) => <span className="font-medium text-fg">{t.term}</span> },
     { key: "share", header: "Competitors using it", align: "right", render: (t) => `${fmtPct(t.share, 0)} (${t.documents})` },
     { key: "avg", header: "Avg uses", align: "right", render: (t) => t.avg_count },
     { key: "used", header: "In your draft", align: "right", render: (t) => (t.used ? <Badge tone="green">used {t.used}×</Badge> : <Badge tone="amber">missing</Badge>) },
@@ -118,8 +148,7 @@ export default function Content() {
 
   return (
     <div>
-      <PageHeader icon={<PenLineIcon />} title="Content Optimization"
-        description="Score a draft against best practice and ranking pages (heuristic)" />
+      <p className="mb-3 text-sm text-fg-muted">Score a draft against best practice and ranking pages (heuristic)</p>
 
       <div className="grid gap-3 lg:grid-cols-2">
         {/* ------------------------------------------------------ editor */}
@@ -156,8 +185,8 @@ export default function Content() {
                 <Textarea rows={18} maxLength={400000} value={content} onChange={(e) => setContent(e.target.value)} className="font-mono text-xs"
                   placeholder={"# Heading\n\nWrite or paste your draft here…"} />
               </Field>
-              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                <span><span className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">{fmtInt(words)}</span> words · {fmtInt(content.length)} characters</span>
+              <div className="flex items-center justify-between text-xs text-fg-muted">
+                <span><span className="font-semibold tabular-nums text-fg">{fmtInt(words)}</span> words · {fmtInt(content.length)} characters</span>
                 {r?.target_word_count ? <span>Competitor median: {fmtInt(r.target_word_count)} words</span> : null}
               </div>
             </div>
@@ -177,7 +206,7 @@ export default function Content() {
 
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" icon={<Gauge className="h-4 w-4" />} loading={analyze.isPending} disabled={!canAnalyze} onClick={() => analyze.mutate()}>Analyse content</Button>
-            {!canAnalyze && !tooMany && <span className="text-xs text-slate-500 dark:text-slate-400">Enter a target keyword and some content.</span>}
+            {!canAnalyze && !tooMany && <span className="text-xs text-fg-muted">Enter a target keyword and some content.</span>}
             {tooMany && <span className="text-xs text-red-600 dark:text-red-400">At most 30 secondary keywords and 10 competitor URLs.</span>}
           </div>
         </div>
@@ -194,15 +223,15 @@ export default function Content() {
                     <ScoreRing score={r.score} size={112} />
                     <div className="min-w-0 flex-1 space-y-2 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">Content score</span>
+                        <span className="font-semibold text-fg">Content score</span>
                         <DataBadge kind="estimated" />
                         <Badge>{r.format}</Badge>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300">
+                      <div className="flex flex-wrap items-center gap-2 text-fg-muted">
                         Intent: <Badge tone={INTENT_TONE[r.intent?.intent] ?? "gray"}>{r.intent?.intent}</Badge>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">estimate, confidence {fmtPct(r.intent?.confidence, 0)}</span>
+                        <span className="text-xs text-fg-muted">estimate, confidence {fmtPct(r.intent?.confidence, 0)}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600 sm:grid-cols-3 dark:text-slate-300">
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-fg-muted sm:grid-cols-3">
                         <span>Words: <b className="tabular-nums">{fmtInt(r.word_count)}</b></span>
                         <span>Target: <b className="tabular-nums">{r.target_word_count ? fmtInt(r.target_word_count) : "n/a"}</b></span>
                         <span>Exact phrase: <b className="tabular-nums">{r.keyword_occurrences}×</b></span>
@@ -226,7 +255,7 @@ export default function Content() {
 
                 <Card title="Readability" description="Flesch formulas, calibrated for English text">
                   {read?.flesch_reading_ease === null || read?.flesch_reading_ease === undefined ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">Not enough text to measure readability.</p>
+                    <p className="text-sm text-fg-muted">Not enough text to measure readability.</p>
                   ) : (
                     <KeyValue items={[
                       ["Reading ease", <span key="e">{read.flesch_reading_ease} <Badge tone={read.flesch_reading_ease >= 50 ? "green" : read.flesch_reading_ease >= 30 ? "amber" : "red"}>{read.label}</Badge></span>],
@@ -243,7 +272,7 @@ export default function Content() {
                     <span className="inline-flex gap-1">
                       {(["missing", "all"] as const).map((f) => (
                         <button key={f} onClick={() => setTermFilter(f)} aria-pressed={termFilter === f}
-                          className={`rounded-md px-2 py-1 text-xs font-medium ${termFilter === f ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}>
+                          className={`rounded-md px-2 py-1 text-xs font-medium ${termFilter === f ? "bg-brand-600 text-white" : "text-fg-muted hover:bg-surface-3"}`}>
                           {f === "missing" ? `Missing (${terms.filter((t) => t.status === "missing").length})` : `All (${terms.length})`}
                         </button>
                       ))}
@@ -263,14 +292,14 @@ export default function Content() {
                     <div className="flex flex-wrap gap-1.5">
                       {topics.map((t) => <Chip key={t.term} tone={t.covered ? "good" : "bad"} title={`${t.documents} competitor page(s), ${t.covered ? "covered" : "not covered"}`}>{t.term} <span className="opacity-70">{fmtPct(t.share, 0)}</span></Chip>)}
                     </div>
-                  ) : <p className="text-sm text-slate-500 dark:text-slate-400">{r.competitors_used ? "No recurring subheading topics were found on the competitor pages." : "Needs competitor pages."}</p>}
-                  {topics.length > 0 && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Green: covered in your draft. Amber: not covered.</p>}
+                  ) : <p className="text-sm text-fg-muted">{r.competitors_used ? "No recurring subheading topics were found on the competitor pages." : "Needs competitor pages."}</p>}
+                  {topics.length > 0 && <p className="mt-2 text-xs text-fg-muted">Green: covered in your draft. Amber: not covered.</p>}
                 </Card>
 
                 <Card title="FAQ suggestions" description="Questions from autocomplete and competitor headings that your draft does not answer yet">
                   {(r.faq_suggestions ?? []).length ? (
-                    <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">{r.faq_suggestions.map((q: string) => <li key={q}>{q}</li>)}</ul>
-                  ) : <p className="text-sm text-slate-500 dark:text-slate-400">No suggestions. Enable autocomplete questions or add competitor URLs to get ideas.</p>}
+                    <ul className="list-disc space-y-1 pl-5 text-sm text-fg">{r.faq_suggestions.map((q: string) => <li key={q}>{q}</li>)}</ul>
+                  ) : <p className="text-sm text-fg-muted">No suggestions. Enable autocomplete questions or add competitor URLs to get ideas.</p>}
                 </Card>
 
                 <div className="grid gap-3 xl:grid-cols-2">
@@ -278,10 +307,10 @@ export default function Content() {
                     {(r.schema_recommendations ?? []).length ? (
                       <ul className="space-y-2 text-sm">
                         {r.schema_recommendations.map((s: any) => (
-                          <li key={s.type}><Badge tone="purple">{s.type}</Badge> <span className="text-slate-600 dark:text-slate-300">{s.reason}</span></li>
+                          <li key={s.type}><Badge tone="purple">{s.type}</Badge> <span className="text-fg-muted">{s.reason}</span></li>
                         ))}
                       </ul>
-                    ) : <p className="text-sm text-slate-500 dark:text-slate-400">No schema type stands out for this draft.</p>}
+                    ) : <p className="text-sm text-fg-muted">No schema type stands out for this draft.</p>}
                   </Card>
                   <Card title="Internal link suggestions">
                     {(r.internal_link_suggestions ?? []).length ? (
@@ -289,25 +318,25 @@ export default function Content() {
                         {r.internal_link_suggestions.map((l: any) => (
                           <li key={l.url}>
                             <Url href={l.url} label={shortUrl(l.url, site?.url)} />
-                            <div className="text-xs text-slate-500 dark:text-slate-400">{l.title ? `${l.title} · ` : ""}{l.reason}</div>
+                            <div className="text-xs text-fg-muted">{l.title ? `${l.title} · ` : ""}{l.reason}</div>
                           </li>
                         ))}
                       </ul>
-                    ) : <p className="text-sm text-slate-500 dark:text-slate-400">{site && useSitePages ? "No crawled page of your site matches topics mentioned in the draft (or no crawl has completed yet)." : "Select a site and enable the internal-link option to get ideas from your crawled pages."}</p>}
+                    ) : <p className="text-sm text-fg-muted">{site && useSitePages ? "No crawled page of your site matches topics mentioned in the draft (or no crawl has completed yet)." : "Select a site and enable the internal-link option to get ideas from your crawled pages."}</p>}
                   </Card>
                 </div>
 
                 <Card title={`Competitors used (${(r.competitors ?? []).length})`}>
                   {(r.competitors ?? []).length ? (
-                    <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                    <ul className="divide-y divide-line text-sm">
                       {r.competitors.map((c: any) => (
                         <li key={c.url} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
-                          <span className="min-w-0"><span className="text-slate-800 dark:text-slate-200">{c.title || "Untitled"}</span><br /><Url href={c.url} className="text-xs" /></span>
-                          <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{fmtInt(c.word_count)} words</span>
+                          <span className="min-w-0"><span className="text-fg">{c.title || "Untitled"}</span><br /><Url href={c.url} className="text-xs" /></span>
+                          <span className="text-xs tabular-nums text-fg-muted">{fmtInt(c.word_count)} words</span>
                         </li>
                       ))}
                     </ul>
-                  ) : <p className="text-sm text-slate-500 dark:text-slate-400">No competitor pages were analysed.</p>}
+                  ) : <p className="text-sm text-fg-muted">No competitor pages were analysed.</p>}
                 </Card>
               </>
             )}

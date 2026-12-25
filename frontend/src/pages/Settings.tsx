@@ -54,7 +54,7 @@ function SaveBar({ s, children }: { s: ReturnType<typeof useSection>; children?:
         <Button type="submit" variant="primary" loading={s.save.isPending} disabled={!s.dirty}>Save</Button>
         {children}
         {s.saved && <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
-        {s.dirty && <span className="text-xs text-slate-500 dark:text-slate-400">Unsaved changes</span>}
+        {s.dirty && <span className="text-xs text-fg-muted">Unsaved changes</span>}
       </div>
     </div>
   );
@@ -91,7 +91,7 @@ function Account() {
           ["Role", user?.is_admin ? <Badge tone="blue">administrator</Badge> : <Badge>member</Badge>],
         ]} />
         <form onSubmit={submit} className="space-y-3">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Change password</h3>
+          <h3 className="text-sm font-semibold text-fg">Change password</h3>
           {change.error ? <ErrorBox error={change.error} /> : null}
           {mismatch && <ErrorBox error="The new password and its confirmation do not match." />}
           {change.isSuccess && <Notice tone="success">Password changed.</Notice>}
@@ -172,7 +172,7 @@ function PageSpeedSettings({ server }: { server: Values }) {
         <Field label="API key" className="max-w-md" hint={secretHint(s.values.api_key)}>
           <SecretInput value={s.values.api_key ?? ""} onChange={(v) => s.set("api_key", v)} placeholder="Optional" />
         </Field>
-        <Details summary="Why and how to add a key"><p className="text-xs text-slate-500 dark:text-slate-400">
+        <Details summary="Why and how to add a key"><p className="text-xs text-fg-muted">
           The API is free. Without a key, requests share a small anonymous quota and may be rejected with HTTP 429. Create a key in the{" "}
           {ext("https://developers.google.com/speed/docs/insights/v5/get-started", "Google Cloud console")} (enable “PageSpeed Insights API”). Clear the field and save to remove a stored key.
         </p></Details>
@@ -219,7 +219,7 @@ function AiSettings({ server }: { server: Values }) {
             </>
           )}
         </div>
-        <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+        <label className="flex items-start gap-2 text-sm text-fg">
           <input type="checkbox" className="mt-1" checked={String(s.values.allow_hosted_providers) !== "false"}
             onChange={(e) => s.set("allow_hosted_providers", e.target.checked)} />
           <span>Allow sending website data (page text, titles, SERP data) to hosted AI providers that users configure under AI Providers
@@ -235,18 +235,18 @@ function AiSettings({ server }: { server: Values }) {
         </SaveBar>
         {test.error ? <ErrorBox error={test.error} /> : null}
         {st && !test.isPending && (
-          <div className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
-            <div className={`flex items-center gap-2 font-medium ${st.available ? "text-emerald-700 dark:text-emerald-400" : st.provider === "none" ? "text-slate-600 dark:text-slate-300" : "text-red-700 dark:text-red-400"}`}>
+          <div className="rounded-lg border border-line p-3 text-sm">
+            <div className={`flex items-center gap-2 font-medium ${st.available ? "text-emerald-700 dark:text-emerald-400" : st.provider === "none" ? "text-fg-muted" : "text-red-700 dark:text-red-400"}`}>
               {st.available ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />} {st.message}
             </div>
             {Array.isArray(st.models) && (
               <div className="mt-2">
-                <div className="mb-1 text-xs text-slate-500 dark:text-slate-400">{st.models.length ? "Models available in Ollama (click one to use it):" : "Ollama has no models yet. Pull one with: ollama pull llama3.1"}</div>
+                <div className="mb-1 text-xs text-fg-muted">{st.models.length ? "Models available in Ollama (click one to use it):" : "Ollama has no models yet. Pull one with: ollama pull llama3.1"}</div>
                 <div className="flex flex-wrap gap-1">
                   {st.models.map((m: string) => (
                     <button key={m} type="button" onClick={() => s.set("model", m)} aria-pressed={s.values.model === m}
                       className={`rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset ${s.values.model === m
-                        ? "bg-brand-600 text-white ring-brand-600" : "bg-slate-100 text-slate-700 ring-slate-200 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-700"}`}>
+                        ? "bg-brand-600 text-white ring-brand-600" : "bg-surface-3 text-fg ring-slate-200 hover:bg-slate-200 dark:ring-slate-700 dark:hover:bg-slate-700"}`}>
                       {m}
                     </button>
                   ))}
@@ -280,11 +280,11 @@ function GscSettings({ server }: { server: Values }) {
             <SecretInput value={s.values.client_secret ?? ""} onChange={(v) => s.set("client_secret", v)} />
           </Field>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
-          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Authorised redirect URI</div>
-          {status.isLoading ? <span className="text-slate-500 dark:text-slate-400">Loading…</span> : status.error ? <ErrorBox error={status.error} onRetry={() => status.refetch()} />
-            : <code className="break-all text-slate-800 dark:text-slate-200">{status.data.redirect_uri}</code>}
-          <Details summary="Setup steps" className="mt-2"><ol className="list-decimal space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-400">
+        <div className="rounded-lg border border-line p-3 text-sm">
+          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-fg-muted">Authorised redirect URI</div>
+          {status.isLoading ? <span className="text-fg-muted">Loading…</span> : status.error ? <ErrorBox error={status.error} onRetry={() => status.refetch()} />
+            : <code className="break-all text-fg">{status.data.redirect_uri}</code>}
+          <Details summary="Setup steps" className="mt-2"><ol className="list-decimal space-y-1 pl-5 text-xs text-fg-muted">
             <li>In the {ext("https://console.cloud.google.com/apis/library/searchconsole.googleapis.com", "Google Cloud console")}, create a project and enable the “Google Search Console API”.</li>
             <li>Configure the OAuth consent screen and add your Google account as a test user.</li>
             <li>Create an OAuth client ID of type “Web application” and add the redirect URI above exactly as shown.</li>
@@ -324,7 +324,7 @@ function Integrations() {
       <GscSettings server={d.gsc ?? {}} />
       <div id="google-analytics" className="scroll-mt-20"><Ga4Card /></div>
       <Card title="Search & Trends Data Sources" description="Google Trends, Google Autocomplete, Wikipedia Pageviews and custom API providers">
-        <p className="text-sm text-slate-600 dark:text-slate-300">Enable, test and synchronize trend and keyword data sources, and add your own API providers. Credentials are stored encrypted.</p>
+        <p className="text-sm text-fg-muted">Enable, test and synchronize trend and keyword data sources, and add your own API providers. Credentials are stored encrypted.</p>
         <Link to="/settings/data-sources" className="mt-2 inline-block text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">Manage data sources</Link>
       </Card>
     </div>
@@ -346,14 +346,14 @@ function About() {
               ["Backend health", health.isLoading ? "Checking…" : health.error ? <Badge tone="red" title={health.error instanceof Error ? health.error.message : undefined}>unreachable</Badge>
                 : <Badge tone={health.data?.status === "ok" ? "green" : "amber"}>{health.data?.status ?? "unknown"}</Badge>],
               ["Private networks", status.data.private_networks_allowed
-                ? <><Badge tone="amber">allowed</Badge><span className="ml-2 text-xs text-slate-500 dark:text-slate-400">Crawls and fetches may reach localhost and private IP ranges.</span></>
-                : <><Badge tone="green">blocked</Badge><span className="ml-2 text-xs text-slate-500 dark:text-slate-400">Requests to localhost and private IP ranges are refused (SSRF protection).</span></>],
+                ? <><Badge tone="amber">allowed</Badge><span className="ml-2 text-xs text-fg-muted">Crawls and fetches may reach localhost and private IP ranges.</span></>
+                : <><Badge tone="green">blocked</Badge><span className="ml-2 text-xs text-fg-muted">Requests to localhost and private IP ranges are refused (SSRF protection).</span></>],
               ["Registration", status.data.registration_open ? <Badge tone="amber">open</Badge> : <Badge tone="green">closed</Badge>],
             ]} />
           )}
         </div>
-        <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Data sources and limitations</h3>
+        <div className="space-y-2 text-sm text-fg-muted">
+          <h3 className="text-sm font-semibold text-fg">Data sources and limitations</h3>
           <p>From this toolkit's crawler and analysis, Google's free APIs, or files you import.</p>
           <Details summary="Details"><ul className="list-disc space-y-1 pl-5">
             <li><strong>Search volume</strong> comes only from your own Google Ads account (Keyword Planner) when connected; otherwise it shows “Not available”.</li>
@@ -377,7 +377,7 @@ export default function Settings() {
   }, [hash]);
   return (
     <>
-      <PageHeader title="Settings" description="Account, integrations and instance information" icon={<SettingsIcon />} />
+      <PageHeader title="General Settings" description="Account, integrations and instance information" icon={<SettingsIcon />} />
       <div className="space-y-4">
         <div id="account" className="scroll-mt-20"><Account /></div>
         <Integrations />

@@ -32,9 +32,23 @@ class AIAuthError(AIError):
 class AIRateLimitError(AIError):
     status_code = 429
 
-    def __init__(self, message: str, retry_after: float | None = None) -> None:
+    def __init__(self, message: str, retry_after: float | None = None, category: str | None = None, quota: bool = False) -> None:
         super().__init__(message)
         self.retry_after = retry_after
+        self.category = category  # e.g. "tokens per day", "requests per minute" when the provider names it
+        self.quota = quota  # the account's quota / credit is used up (does not refill by waiting a few seconds)
+
+
+class AIProvidersExhausted(AIError):
+    """Every configured provider for the task failed or is paused. Nothing was generated; no template output replaces it."""
+    status_code = 503
+
+    def __init__(self, message: str, attempts: list[dict], retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.attempts = attempts
+        self.retry_after = retry_after
+        if retry_after:
+            self.status_code = 429
 
 
 class AITokenLimitError(AIError):

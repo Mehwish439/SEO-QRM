@@ -22,15 +22,15 @@ export function WithPlaceholders({ text }: { text: string }) {
 }
 
 function Col({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="min-w-0"><div className="mb-0.5 text-[11px] font-medium uppercase text-slate-500">{label}</div><div className="text-sm">{children}</div></div>;
+  return <div className="min-w-0"><div className="mb-0.5 text-[11px] font-medium uppercase text-fg-muted">{label}</div><div className="text-sm">{children}</div></div>;
 }
 
 function Headings({ items, max = 6 }: { items: string[]; max?: number }) {
-  if (!items?.length) return <span className="text-slate-500">No H2/H3 headings</span>;
+  if (!items?.length) return <span className="text-fg-muted">No H2/H3 headings</span>;
   return (
-    <ul className="list-disc space-y-0.5 pl-4 text-xs text-slate-600 dark:text-slate-300">
+    <ul className="list-disc space-y-0.5 pl-4 text-xs text-fg-muted">
       {items.slice(0, max).map((h, i) => <li key={i}>{h}</li>)}
-      {items.length > max && <li className="list-none text-slate-400">+{items.length - max} more</li>}
+      {items.length > max && <li className="list-none text-fg-subtle">+{items.length - max} more</li>}
     </ul>
   );
 }
@@ -42,7 +42,7 @@ function DraftView({ res }: { res: any }) {
     <div className="mt-2 space-y-2 rounded-lg border border-purple-200 bg-purple-50/40 p-3 dark:border-purple-900 dark:bg-purple-950/20">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs"><Badge tone="purple">AI-written draft: review before use</Badge>
-          <span className="text-slate-600 dark:text-slate-300">Saved as suggested change #{res.change.id} (not published).</span>
+          <span className="text-fg-muted">Saved as suggested change #{res.change.id} (not published).</span>
           <Link to="/optimization" className="font-medium text-brand-600 hover:underline dark:text-brand-400">Review and approve in AI Optimization →</Link></div>
         <Button size="sm" icon={<Copy className="h-3.5 w-3.5" />} onClick={() => { navigator.clipboard?.writeText(res.content); setCopied(true); }}>{copied ? "Copied" : "Copy all"}</Button>
       </div>
@@ -50,17 +50,17 @@ function DraftView({ res }: { res: any }) {
       {res.numbers_to_verify?.length > 0 && <Notice tone="warn">Check these numbers; they are not on your website: {res.numbers_to_verify.join(", ")}</Notice>}
       {res.names_to_verify?.length > 0 && <Notice tone="warn">Check these names; they are not on your website: {res.names_to_verify.join(", ")}. Keep them only if they are true for your business.</Notice>}
       <div className="space-y-2 text-sm">
-        {d.title && <div><span className="text-xs text-slate-500">Title tag ({d.title.length} chars): </span><span className="font-medium"><WithPlaceholders text={d.title} /></span></div>}
-        {d.meta_description && <div><span className="text-xs text-slate-500">Meta description ({d.meta_description.length} chars): </span><WithPlaceholders text={d.meta_description} /></div>}
+        {d.title && <div><span className="text-xs text-fg-muted">Title tag ({d.title.length} chars): </span><span className="font-medium"><WithPlaceholders text={d.title} /></span></div>}
+        {d.meta_description && <div><span className="text-xs text-fg-muted">Meta description ({d.meta_description.length} chars): </span><WithPlaceholders text={d.meta_description} /></div>}
         {d.h1 && <h3 className="text-base font-semibold">H1: <WithPlaceholders text={d.h1} /></h3>}
         {d.intro && <p className="whitespace-pre-wrap"><WithPlaceholders text={d.intro} /></p>}
         {d.sections?.map((s: any, i: number) => (
-          <div key={i}><div className="font-semibold">H2: <WithPlaceholders text={s.h2} />{s.insert_after && <span className="ml-1 text-xs font-normal text-slate-500">(insert after “{s.insert_after}”)</span>}</div>
-            <p className="whitespace-pre-wrap text-slate-700 dark:text-slate-300"><WithPlaceholders text={s.content} /></p></div>))}
+          <div key={i}><div className="font-semibold">H2: <WithPlaceholders text={s.h2} />{s.insert_after && <span className="ml-1 text-xs font-normal text-fg-muted">(insert after “{s.insert_after}”)</span>}</div>
+            <p className="whitespace-pre-wrap text-fg"><WithPlaceholders text={s.content} /></p></div>))}
         {d.faq?.length > 0 && <div><div className="font-semibold">FAQ</div>{d.faq.map((f: any, i: number) => (
-          <div key={i} className="mt-1"><div className="font-medium"><WithPlaceholders text={f.q} /></div><p className="text-slate-700 dark:text-slate-300"><WithPlaceholders text={f.a} /></p></div>))}</div>}
+          <div key={i} className="mt-1"><div className="font-medium"><WithPlaceholders text={f.q} /></div><p className="text-fg"><WithPlaceholders text={f.a} /></p></div>))}</div>}
         {d.cta && <p className="font-medium"><WithPlaceholders text={d.cta} /></p>}
-        {d.internal_links?.length > 0 && <div className="text-xs text-slate-600 dark:text-slate-300">Internal links to add: {d.internal_links.map((l: any, i: number) => <span key={i}>{i > 0 && "; "}“{l.anchor}” → <Url href={l.url} label={shortUrl(l.url)} /></span>)}</div>}
+        {d.internal_links?.length > 0 && <div className="text-xs text-fg-muted">Internal links to add: {d.internal_links.map((l: any, i: number) => <span key={i}>{i > 0 && "; "}“{l.anchor}” → <Url href={l.url} label={shortUrl(l.url)} /></span>)}</div>}
       </div>
     </div>
   );
@@ -84,7 +84,7 @@ function Item({ children }: { children: ReactNode }) {
 function List<T>({ items, render, empty }: { items: T[]; render: (it: T) => ReactNode; empty: string }) {
   const more = useShowMore(items, 8);
   if (!items.length) return <EmptyState title={empty} />;
-  return <><ul className="divide-y divide-slate-100 dark:divide-slate-800">{more.visible.map(render)}</ul>{more.toggle}</>;
+  return <><ul className="divide-y divide-line">{more.visible.map(render)}</ul>{more.toggle}</>;
 }
 
 export function CompetitorGaps({ siteId }: { siteId: number }) {
@@ -112,13 +112,13 @@ export function CompetitorGaps({ siteId }: { siteId: number }) {
             <Badge tone={m.competitor_count > 1 ? "red" : "amber"}>{m.competitor_count} competitor{m.competitor_count > 1 ? "s" : ""}</Badge></div>
           <div className="grid gap-3 md:grid-cols-3">
             <Col label="They have"><div>{m.competitor.name}: <Url href={m.their_page.url} label={shortUrl(m.their_page.url)} /></div>
-              <div className="text-xs text-slate-500">{fmtInt(m.their_page.words)} words · {m.their_page.headings.length} sections</div>
+              <div className="text-xs text-fg-muted">{fmtInt(m.their_page.words)} words · {m.their_page.headings.length} sections</div>
               {m.also.map((a: any) => <div key={a.their_page.url} className="text-xs">{a.competitor.name}: <Url href={a.their_page.url} label={shortUrl(a.their_page.url)} /></div>)}
               <Details summary="Their sections (topics only)" className="mt-1"><Headings items={m.their_page.headings} max={20} /></Details></Col>
-            <Col label="You have">{m.your_page ? <><span className="text-slate-500">Closest ({Math.round(m.similarity * 100)}% match, not the same topic): </span><Url href={m.your_page.url} label={shortUrl(m.your_page.url)} /></>
+            <Col label="You have">{m.your_page ? <><span className="text-fg-muted">Closest ({Math.round(m.similarity * 100)}% match, not the same topic): </span><Url href={m.your_page.url} label={shortUrl(m.your_page.url)} /></>
               : <span className="font-medium text-red-700 dark:text-red-400">No page on your website covers this</span>}</Col>
             <Col label="Exactly what to do"><div className="font-medium">Create a new page</div><div className="break-all text-xs">Suggested URL: {m.suggested_url}</div>
-              <div className="mt-1 text-xs text-slate-500">Cover these topics in your own words:</div><Headings items={m.their_page.headings} max={5} /></Col>
+              <div className="mt-1 text-xs text-fg-muted">Cover these topics in your own words:</div><Headings items={m.their_page.headings} max={5} /></Col>
           </div>
           <DraftButton siteId={siteId} gapId={m.id} label="Write this page (AI)" />
         </Item>)} />}
@@ -126,12 +126,12 @@ export function CompetitorGaps({ siteId }: { siteId: number }) {
       {tab === "missing_sections" && <List items={r.missing_sections} empty="Your pages cover the sub-topics of matching competitor pages" render={(s: any) => (
         <Item key={s.id}>
           <div className="grid gap-3 md:grid-cols-3">
-            <Col label="Your page"><Url href={s.your_page.url} label={shortUrl(s.your_page.url)} /><div className="text-xs text-slate-500">{fmtInt(s.your_page.words)} words</div>
+            <Col label="Your page"><Url href={s.your_page.url} label={shortUrl(s.your_page.url)} /><div className="text-xs text-fg-muted">{fmtInt(s.your_page.words)} words</div>
               <Details summary="Your current sections" className="mt-1"><Headings items={s.your_page.headings} max={20} /></Details></Col>
-            <Col label="Their page on the same topic">{s.competitor.name}: <Url href={s.their_page.url} label={shortUrl(s.their_page.url)} /><div className="text-xs text-slate-500">{fmtInt(s.their_page.words)} words</div></Col>
+            <Col label="Their page on the same topic">{s.competitor.name}: <Url href={s.their_page.url} label={shortUrl(s.their_page.url)} /><div className="text-xs text-fg-muted">{fmtInt(s.their_page.words)} words</div></Col>
             <Col label="Exactly what to do"><div className="font-medium">Add these sections to your page:</div><Headings items={s.missing_headings} max={10} /></Col>
           </div>
-          <p className="text-xs text-slate-500">{s.evidence}</p>
+          <p className="text-xs text-fg-muted">{s.evidence}</p>
           <DraftButton siteId={siteId} gapId={s.id} label="Write these sections (AI)" />
         </Item>)} />}
 
@@ -150,7 +150,7 @@ export function CompetitorGaps({ siteId }: { siteId: number }) {
           <div className="grid gap-3 md:grid-cols-3">
             <Col label="Missing on your website"><span className="font-semibold">{s.schema_type}</span> structured data</Col>
             <Col label="They have">{s.competitors.join(", ")} · on {fmtInt(s.pages)} page(s)</Col>
-            <Col label="Exactly what to do"><div className="font-medium">{s.action}</div><div className="text-xs text-slate-500">Only where it describes what the page really shows.</div></Col>
+            <Col label="Exactly what to do"><div className="font-medium">{s.action}</div><div className="text-xs text-fg-muted">Only where it describes what the page really shows.</div></Col>
           </div>
           <DraftButton siteId={siteId} gapId={s.id} label="Write the JSON-LD (AI)" />
         </Item>)} />}
@@ -160,7 +160,7 @@ export function CompetitorGaps({ siteId }: { siteId: number }) {
           <div className="grid gap-3 md:grid-cols-3">
             <Col label="Question they answer"><span className="font-semibold">{x.question}</span></Col>
             <Col label="Where">{x.competitors.join(", ")}{x.pages.map((u: string) => <div key={u} className="text-xs"><Url href={u} label={shortUrl(u)} /></div>)}</Col>
-            <Col label="Exactly what to do"><div className="font-medium">Answer it in an FAQ on your most relevant page</div><div className="text-xs text-slate-500">Not found in any heading or text of your crawled pages.</div></Col>
+            <Col label="Exactly what to do"><div className="font-medium">Answer it in an FAQ on your most relevant page</div><div className="text-xs text-fg-muted">Not found in any heading or text of your crawled pages.</div></Col>
           </div>
           <DraftButton siteId={siteId} gapId={x.id} label="Write the answer (AI)" />
         </Item>)} />}
@@ -168,10 +168,10 @@ export function CompetitorGaps({ siteId }: { siteId: number }) {
       {tab === "your_strengths" && <List items={r.your_strengths} empty="Competitors cover all of your topics" render={(p: any) => (
         <Item key={p.url}>
           <div className="flex flex-wrap items-center justify-between gap-2"><div><span className="font-medium">{p.h1 || p.title}</span> <Url href={p.url} label={shortUrl(p.url)} /></div>
-            <span className="text-xs text-slate-500">{fmtInt(p.words)} words · no crawled competitor has a page on this topic: keep it, link to it from related pages</span></div>
+            <span className="text-xs text-fg-muted">{fmtInt(p.words)} words · no crawled competitor has a page on this topic: keep it, link to it from related pages</span></div>
         </Item>)} />}
 
-      <Details summary="How this is measured" className="mt-3"><p className="text-xs text-slate-500">{r.method} Drafts use your website's own pages as the only source of facts; competitor pages provide topics, never wording. Unknown facts are left as placeholders.</p></Details>
+      <Details summary="How this is measured" className="mt-3"><p className="text-xs text-fg-muted">{r.method} Drafts use your website's own pages as the only source of facts; competitor pages provide topics, never wording. Unknown facts are left as placeholders.</p></Details>
     </Card>
   );
 }

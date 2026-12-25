@@ -39,7 +39,7 @@ export function PublishStatusBadge({ c }: { c: Pick<Change, "publish_status" | "
 }
 export function PublishStatusLegend() {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500" aria-label="Publishing categories">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-fg-muted" aria-label="Publishing categories">
       {Object.entries(PUBLISH_STATUS).map(([k, [tone, label, help]]) => <li key={k}><Badge tone={tone}>{label}</Badge> {help}</li>)}
     </ul>);
 }
@@ -66,12 +66,12 @@ export function OpStatus({ status }: { status: string }) {
 }
 
 export function Delta({ value }: { value: number | null | undefined }) {
-  if (value === null || value === undefined) return <span className="text-slate-400">{NA}</span>;
-  const tone = value > 0 ? "text-emerald-700 dark:text-emerald-400" : value < 0 ? "text-red-700 dark:text-red-400" : "text-slate-600";
+  if (value === null || value === undefined) return <span className="text-fg-subtle">{NA}</span>;
+  const tone = value > 0 ? "text-emerald-700 dark:text-emerald-400" : value < 0 ? "text-red-700 dark:text-red-400" : "text-fg-muted";
   return <span className={`font-semibold tabular-nums ${tone}`}>{value > 0 ? "+" : ""}{value} points</span>;
 }
 
-const Label = ({ children }: { children: React.ReactNode }) => <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">{children}</div>;
+const Label = ({ children }: { children: React.ReactNode }) => <div className="mb-1 text-xs font-medium uppercase tracking-wide text-fg-muted">{children}</div>;
 
 /* ------------------------------------------------------------------ review */
 export function ReviewDrawer({ id, onClose, onPublished }: { id: number; onClose: () => void; onPublished?: (op: Operation, jobId: number | null) => void }) {
@@ -126,12 +126,12 @@ export function ReviewDrawer({ id, onClose, onPublished }: { id: number; onClose
                 {edit.error && <ErrorBox error={edit.error} />}
               </div>
             ) : c.editable && <Button size="sm" className="mt-2" onClick={() => setEditing(c.proposed_value)}>Edit suggestion</Button>}
-            {c.element === "internal_link" && <p className="mt-1 text-xs text-slate-500">Link “{d.anchor}” → <span className="break-all">{d.target_url}</span></p>}
+            {c.element === "internal_link" && <p className="mt-1 text-xs text-fg-muted">Link “{d.anchor}” → <span className="break-all">{d.target_url}</span></p>}
           </div>
           <div className="grid gap-3 md:grid-cols-3">
-            <div><Label>Target keyword</Label>{c.target_query ?? <span className="text-slate-400">{NA}</span>}</div>
-            <div><Label>Search intent</Label>{d.search_intent ? titleCase(d.search_intent) : <span className="text-slate-400">{NA}</span>}</div>
-            <div><Label>Publishing</Label><PublishStatusBadge c={c} />{c.publish_method && <div className="mt-1 text-xs text-slate-500">Method: {c.publish_method}</div>}</div>
+            <div><Label>Target keyword</Label>{c.target_query ?? <span className="text-fg-subtle">{NA}</span>}</div>
+            <div><Label>Search intent</Label>{d.search_intent ? titleCase(d.search_intent) : <span className="text-fg-subtle">{NA}</span>}</div>
+            <div><Label>Publishing</Label><PublishStatusBadge c={c} />{c.publish_method && <div className="mt-1 text-xs text-fg-muted">Method: {c.publish_method}</div>}</div>
           </div>
           <Notice tone={publishStatusOf(c) === "auto" ? "info" : "warn"}>
             <span className="font-medium">{(PUBLISH_STATUS[publishStatusOf(c)] ?? PUBLISH_STATUS.unsupported)[1]}: </span>{c.publish_note}</Notice>
@@ -140,20 +140,20 @@ export function ReviewDrawer({ id, onClose, onPublished }: { id: number; onClose
             <div><Label>Expected benefit</Label><p>{d.expected_benefit || NA}</p></div>
             <div><Label>Potential risks</Label><p>{d.risks || NA}</p></div>
           </div>
-          <div><Label>Evidence (measured)</Label>{(d.evidence ?? []).length ? <EvidenceTable evidence={d.evidence} /> : <p className="text-slate-500">No measured evidence beyond the page content.</p>}
-            {(d.ai_evidence ?? []).length > 0 && <p className="mt-1 text-xs text-slate-500">The AI also cited: {d.ai_evidence.join(" · ")}</p>}</div>
-          {(d.unavailable ?? []).length > 0 && <div><Label>Not available</Label><ul className="list-disc pl-5 text-xs text-slate-500">{d.unavailable.map((u: string) => <li key={u}>{u}</li>)}</ul></div>}
+          <div><Label>Evidence (measured)</Label>{(d.evidence ?? []).length ? <EvidenceTable evidence={d.evidence} /> : <p className="text-fg-muted">No measured evidence beyond the page content.</p>}
+            {(d.ai_evidence ?? []).length > 0 && <p className="mt-1 text-xs text-fg-muted">The AI also cited: {d.ai_evidence.join(" · ")}</p>}</div>
+          {(d.unavailable ?? []).length > 0 && <div><Label>Not available</Label><ul className="list-disc pl-5 text-xs text-fg-muted">{d.unavailable.map((u: string) => <li key={u}>{u}</li>)}</ul></div>}
           {c.high_impact && c.allowed_transitions.includes("approved") && (
             <label className="flex items-start gap-2 rounded-lg bg-red-50 p-2 text-xs dark:bg-red-950/30"><input type="checkbox" checked={confirmHigh} onChange={(e) => setConfirmHigh(e.target.checked)} />
               I understand this changes indexing signals (canonical) and approve it explicitly.</label>)}
           {c.rejection_reason && <Notice tone="warn">Rejected: {c.rejection_reason}</Notice>}
           {status.error && <ErrorBox error={status.error} />}{publish.error && <ErrorBox error={publish.error} />}
-          <p className="text-xs text-slate-500">Approval applies only to version {c.version}. Any edit or AI revision creates a new version and needs approval again. Nothing is published without approval.</p>
+          <p className="text-xs text-fg-muted">Approval applies only to version {c.version}. Any edit or AI revision creates a new version and needs approval again. Nothing is published without approval.</p>
         </div>)}
       {c && <ConfirmDialog open={confirmPublish} danger title="Publish this change to the live website?" confirmLabel="Publish now" loading={publish.isPending}
         message={<div className="space-y-2 text-sm"><p>{TYPE_LABEL[c.element] ?? c.element_label} on <span className="break-all">{c.url}</span>{c.publish_method ? ` (${c.publish_method})` : ""}.</p>
           <BeforeAfter rows={[{ current: c.original_value || null, suggested: c.proposed_value }]} suggestedLabel="New value" />
-          <p className="text-xs text-slate-500">A backup is saved first. If the value was edited in WordPress since approval, nothing is overwritten and the publish stops as a conflict. The result is read back from WordPress and can be rolled back.</p></div>}
+          <p className="text-xs text-fg-muted">A backup is saved first. If the value was edited in WordPress since approval, nothing is overwritten and the publish stops as a conflict. The result is read back from WordPress and can be rolled back.</p></div>}
         onConfirm={() => publish.mutate()} onCancel={() => setConfirmPublish(false)} />}
       <ConfirmDialog open={rejecting} title="Reject recommendation" confirmLabel="Reject" danger loading={status.isPending}
         message={<div className="space-y-2"><p>Give a reason (kept in the history).</p><Textarea aria-label="Rejection reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></div>}
@@ -167,7 +167,7 @@ function StepIcon({ status }: { status: string }) {
   if (status === "ok") return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
   if (status === "failed") return <XCircle className="h-4 w-4 text-red-600" />;
   if (status === "running") return <Loader2 className="h-4 w-4 animate-spin text-blue-600" />;
-  return <CircleDashed className="h-4 w-4 text-slate-400" />;
+  return <CircleDashed className="h-4 w-4 text-fg-subtle" />;
 }
 
 const STEP_LABEL: Record<string, string> = { connection: "Connection", validate: "Validate approval", latest: "Read latest page", conflict: "Conflict check", backup: "Backup snapshot",
@@ -176,7 +176,7 @@ const STEP_LABEL: Record<string, string> = { connection: "Connection", validate:
 function IssueList({ title, items, tone }: { title: string; items: Issue[]; tone: string }) {
   return (
     <div><Label>{title} ({items.length})</Label>
-      {items.length === 0 ? <p className="text-xs text-slate-400">None</p> : <div className="flex flex-wrap gap-1">{items.map((i) => <Badge key={i.rule_id} tone={tone} title={i.severity}>{i.title}</Badge>)}</div>}
+      {items.length === 0 ? <p className="text-xs text-fg-subtle">None</p> : <div className="flex flex-wrap gap-1">{items.map((i) => <Badge key={i.rule_id} tone={tone} title={i.severity}>{i.title}</Badge>)}</div>}
     </div>
   );
 }
@@ -187,11 +187,11 @@ export function ComparisonView({ c }: { c: Comparison }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-700"><div className="text-xs text-slate-500">Before</div><div className="text-xl font-semibold tabular-nums">{c.before_score ?? NA}{c.before_score !== null && <span className="text-sm text-slate-400">/100</span>}</div></div>
-        <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-700"><div className="text-xs text-slate-500">After</div><div className="text-xl font-semibold tabular-nums">{c.after_score ?? NA}{c.after_score !== null && <span className="text-sm text-slate-400">/100</span>}</div></div>
-        <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-700"><div className="text-xs text-slate-500">Difference</div><div className="text-xl"><Delta value={c.score_delta} /></div></div>
+        <div className="rounded-lg border border-line p-2"><div className="text-xs text-fg-muted">Before</div><div className="text-xl font-semibold tabular-nums">{c.before_score ?? NA}{c.before_score !== null && <span className="text-sm text-fg-subtle">/100</span>}</div></div>
+        <div className="rounded-lg border border-line p-2"><div className="text-xs text-fg-muted">After</div><div className="text-xl font-semibold tabular-nums">{c.after_score ?? NA}{c.after_score !== null && <span className="text-sm text-fg-subtle">/100</span>}</div></div>
+        <div className="rounded-lg border border-line p-2"><div className="text-xs text-fg-muted">Difference</div><div className="text-xl"><Delta value={c.score_delta} /></div></div>
       </div>
-      <p className="text-xs text-slate-500">{c.note}</p>
+      <p className="text-xs text-fg-muted">{c.note}</p>
       <div className="grid gap-3 md:grid-cols-3">
         <IssueList title="Resolved" items={c.resolved} tone="green" /><IssueList title="Newly introduced" items={c.introduced} tone="red" /><IssueList title="Remaining" items={c.remaining} tone="gray" />
       </div>
@@ -203,8 +203,8 @@ export function ComparisonView({ c }: { c: Comparison }) {
         <ul className="break-all text-xs">{ch.internal_links.added.map((l: any, i: number) => <li key={i} className="text-emerald-700 dark:text-emerald-400">+ “{l.anchor}” → {l.url}</li>)}
           {ch.internal_links.removed.map((l: any, i: number) => <li key={`r${i}`} className="text-red-700 dark:text-red-400">− “{l.anchor}” → {l.url}</li>)}</ul></div> : null}
       {ch.images?.length > 0 && <div><Label>Image alt text changes</Label><BeforeAfter rows={ch.images.map((i: any) => ({ location: i.src.split("/").pop(), current: i.before, suggested: i.after }))} suggestedLabel="After" /></div>}
-      {ch.word_count && <p className="text-xs text-slate-500">Words: {fmtInt(ch.word_count.before)} → {fmtInt(ch.word_count.after)}</p>}
-      <details className="text-xs text-slate-500"><summary className="cursor-pointer">How the score is measured</summary><p className="mt-1">{c.method}</p></details>
+      {ch.word_count && <p className="text-xs text-fg-muted">Words: {fmtInt(ch.word_count.before)} → {fmtInt(ch.word_count.after)}</p>}
+      <details className="text-xs text-fg-muted"><summary className="cursor-pointer">How the score is measured</summary><p className="mt-1">{c.method}</p></details>
     </div>
   );
 }
@@ -221,9 +221,9 @@ function Performance({ opId }: { opId: number }) {
       {q.isLoading && <Spinner />}{q.error && <ErrorBox error={q.error} />}
       {r && (
         <div className="space-y-1 text-sm">
-          <div className="flex flex-wrap items-center gap-2"><Badge tone={PERF_STATUS[r.status]?.[0] ?? "gray"}>{PERF_STATUS[r.status]?.[1] ?? titleCase(r.status)}</Badge><span className="text-xs text-slate-500">{r.reason}</span></div>
+          <div className="flex flex-wrap items-center gap-2"><Badge tone={PERF_STATUS[r.status]?.[0] ?? "gray"}>{PERF_STATUS[r.status]?.[1] ?? titleCase(r.status)}</Badge><span className="text-xs text-fg-muted">{r.reason}</span></div>
           {r.before && <p className="text-xs">Before ({r.before_period.join(" – ")}): {fig(r.before)}<br />After ({r.after_period.join(" – ")}): {fig(r.after)}</p>}
-          <p className="text-xs text-slate-500">{r.note}</p>
+          <p className="text-xs text-fg-muted">{r.note}</p>
         </div>)}
     </div>
   );
@@ -258,14 +258,14 @@ export function OperationDrawer({ id, onClose }: { id: number; onClose: () => vo
           {o.error && <Notice tone="warn"><b>{titleCase(o.error_kind ?? "error")}:</b> {o.error}</Notice>}
           <ol className="space-y-1">{(o.steps as Step[]).map((s) => (
             <li key={s.name} className="flex items-start gap-2"><StepIcon status={s.status} /><div><span className="font-medium">{STEP_LABEL[s.name] ?? s.name}</span>
-              {s.detail && <span className="text-xs text-slate-500"> · {s.detail}</span>}</div></li>))}</ol>
+              {s.detail && <span className="text-xs text-fg-muted"> · {s.detail}</span>}</div></li>))}</ol>
           {Object.entries(o.fields ?? {}).map(([f, v]: [string, any]) => (
             <div key={f}><Label>Sent to WordPress ({f})</Label><BeforeAfter rows={[{ current: v.from ?? null, suggested: v.to ?? null }]} suggestedLabel="Saved value" />
               {v.public_check === "not_visible" && <p className="mt-1 text-xs text-amber-700">Saved in WordPress, but the public page does not show it yet. Usually a page cache or CDN (re-check later); if it persists, the page may be rendered by a page builder or theme that ignores this field.</p>}</div>))}
-          {o.rollback && <div className="flex flex-wrap items-center gap-2"><Label>Rollback</Label><OpStatus status={o.rollback.status} />{o.rollback.error && <span className="text-xs text-slate-500">{o.rollback.error}</span>}</div>}
+          {o.rollback && <div className="flex flex-wrap items-center gap-2"><Label>Rollback</Label><OpStatus status={o.rollback.status} />{o.rollback.error && <span className="text-xs text-fg-muted">{o.rollback.error}</span>}</div>}
           {o.comparison && <div><Label>Before and after</Label><ComparisonView c={o.comparison} /></div>}
           {o.kind === "publish" && o.status === "verified" && <Performance opId={o.id} />}
-          {o.backup_snapshot && <p className="text-xs text-slate-500">Backup snapshot #{o.backup_snapshot.id} saved {fmtDateTime(o.backup_snapshot.created_at)} (never overwritten).</p>}
+          {o.backup_snapshot && <p className="text-xs text-fg-muted">Backup snapshot #{o.backup_snapshot.id} saved {fmtDateTime(o.backup_snapshot.created_at)} (never overwritten).</p>}
           {retry.error && <ErrorBox error={retry.error} />}{rollback.error && <ErrorBox error={rollback.error} />}{recompare.error && <ErrorBox error={recompare.error} />}
         </div>)}
       <ConfirmDialog open={rollingBack} danger title="Roll back this change in WordPress?" confirmLabel={conflictRollback ? "Overwrite and roll back" : "Roll back"} loading={rollback.isPending}

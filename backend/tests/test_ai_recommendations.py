@@ -42,7 +42,8 @@ def ai_site(client, fixture_site, monkeypatch):
 
 
 def page_answer(page: str, base: str, **over) -> dict:
-    rec = {"title": "Rewrite the meta description of the web design page", "category": "metadata",
+    rec = {"title": "Rewrite the meta description of the web design page", "category": "On-page SEO",
+           "objective": "A correct, specific search snippet for the web design page.",
            "problem": "The meta description has a grammar error ('We builds').",
            "evidence": [{"source": "crawl", "fact": "meta_description: 'We builds websites.'"}],
            "why_it_matters": "The snippet is the first thing searchers read.", "url": page, "element": "Meta description",
@@ -50,7 +51,7 @@ def page_answer(page: str, base: str, **over) -> dict:
            "full_content": None, "keywords": {"primary": "web design services", "secondary": []},
            "internal_links": [{"source_url": base + "/", "destination_url": page, "anchor_text": "web design services", "sentence": "See our web design services."},
                               {"source_url": base + "/", "destination_url": "https://elsewhere.example/x", "anchor_text": "x", "sentence": "x"}],
-           "technical_steps": [], "priority": "high", "priority_reason": "Visible error in the snippet.",
+           "steps": ["Replace the meta description in the page's SEO settings with the proposed text."], "priority": "high", "priority_reason": "Visible error in the snippet.",
            "expected_impact": {"level": "medium", "estimate": "A clearer snippet may earn more clicks."}, "effort": "low", "confidence": "high",
            "validation_steps": ["View the page source and check the meta description."]}
     rec.update(over)
@@ -125,7 +126,7 @@ def test_ai_run_saves_validated_ai_recommendations(client, ai_site, monkeypatch)
     out = client.get(f"/api/sites/{s['sid']}/recommendations", headers=s["h"], params={"group": "ai_generated"}).json()
     item = out["items"][0]
     assert out["by_group"]["ai_generated"] == 1 and item["generated_by"] == "AI" and item["ai_analysis"]["model"]
-    assert item["ai_analysis"]["validation_steps"] and item["ai_analysis"]["expected_impact"]["note"].startswith("AI estimate")
+    assert item["ai_analysis"]["validation_steps"] and item["ai_analysis"]["expected_impact"]["note"].startswith("AI interpretation")
     status = client.get(f"/api/sites/{s['sid']}/ai-recommendations/status", headers=s["h"]).json()
     assert status["last_run"]["status"] == "ok" and status["last_run"]["last_success_at"] and status["ai_recommendations"]["total"] == 1
 

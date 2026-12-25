@@ -22,7 +22,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clea
 
 describe("Navigation", () => {
   it("groups existing modules, marks the active page and gives breadcrumbs", () => {
-    expect(NAV.map((g) => g.section)).toEqual(["Overview", "Research", "SEO Audit", "Optimization", "Monitoring", "Integrations", "Settings"]);
+    expect(NAV.map((g) => g.section)).toEqual(["Overview", "Research", "SEO Audit", "Backlinks", "Optimization", "Monitoring", "Integrations", "Settings"]);
+    expect(breadcrumbsFor("/backlinks/opportunities")).toEqual([{ label: "Backlinks" }, { label: "Link Opportunities", to: "/backlinks/opportunities" }]);
     expect(breadcrumbsFor("/pagespeed")).toEqual([{ label: "SEO Audit" }, { label: "PageSpeed", to: "/pagespeed" }]);
     expect(breadcrumbsFor("/settings", "#account").slice(-1)[0]?.label).toBe("Account Settings");
     expect(breadcrumbsFor("/settings").slice(-1)[0]?.label).toBe("General Settings");

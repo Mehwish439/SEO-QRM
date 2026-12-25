@@ -38,8 +38,9 @@ def checked_url(url: str) -> str:
         raise HTTPException(422, f"URL not allowed: {exc}") from exc
 
 
-async def read_upload(file: UploadFile, allowed_ext: tuple[str, ...] = (".csv", ".tsv", ".txt")) -> bytes:
-    """Read an uploaded file with extension and size limits (files are parsed in memory, never stored)."""
+async def read_upload(file: UploadFile, allowed_ext: tuple[str, ...] = (".csv", ".tsv", ".txt"), zip_ok: bool = False) -> bytes:
+    """Read an uploaded file with extension and size limits (files are parsed in memory, never stored). ``zip_ok``: a ``.zip`` file
+    that really is a ZIP archive is accepted as binary; every other file must still look like text."""
     name = (file.filename or "").lower()
     if not name.endswith(allowed_ext):
         raise HTTPException(415, f"Unsupported file type. Allowed: {', '.join(allowed_ext)}")
@@ -48,6 +49,10 @@ async def read_upload(file: UploadFile, allowed_ext: tuple[str, ...] = (".csv", 
     if len(data) > limit:
         raise HTTPException(413, f"File is larger than {get_settings().max_upload_mb} MB")
     utf16 = data[:2] in (b"\xff\xfe", b"\xfe\xff")  # Google Ads Keyword Planner exports are UTF-16
+    if zip_ok and name.endswith(".zip"):
+        if not data.startswith(b"PK\x03\x04"):
+            raise HTTPException(415, "File does not look like a ZIP archive")
+        return data
     if b"\x00" in data[:4096] and not utf16:
         raise HTTPException(415, "File does not look like text/CSV")
     return data

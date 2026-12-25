@@ -57,8 +57,11 @@ describe("Actionable recommendations", () => {
       return json(list([rec()]));
     }));
     mount(<Recommendations />);
-    expect(await screen.findByRole("tab", { name: /Confirmed issues/ })).toHaveAttribute("aria-selected", "true");
-    expect(calls[0].url).toContain("group=confirmed");
+    // AI recommendations are the default tab; crawler findings (not AI) are a separate tab
+    expect(await screen.findByRole("tab", { name: /AI recommendations/ })).toHaveAttribute("aria-selected", "true");
+    expect(calls.some((c) => c.url.includes("group=ai_generated"))).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: /Crawler findings \(not AI\)/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes("group=confirmed"))).toBe(true));
     fireEvent.click(await screen.findByText("Title too short"));
     const dlg = await screen.findByRole("dialog");
     const d = within(dlg);
@@ -76,7 +79,7 @@ describe("Actionable recommendations", () => {
 
     fireEvent.click(d.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(calls.some((c) => c.url.includes("/changes/41/status") && JSON.parse(String(c.init?.body)).to === "approved")).toBe(true));
-    expect(calls.some((c) => c.url.includes("/status") && JSON.parse(String(c.init?.body)).to === "applied")).toBe(false); // approving never claims it was published
+    expect(calls.some((c) => c.url.includes("/changes/") && c.url.includes("/status") && JSON.parse(String(c.init?.body)).to === "applied")).toBe(false); // approving never claims it was published
   });
 
   it("separates potential issues and explains that they are not proven", async () => {

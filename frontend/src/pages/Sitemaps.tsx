@@ -30,7 +30,7 @@ function Paged<T>({ rows, columns, rowKey, onRowClick, empty }: {
 }
 
 function MessageList({ items, tone }: { items: string[]; tone: "red" | "amber" }) {
-  if (!items?.length) return <span className="text-slate-400">–</span>;
+  if (!items?.length) return <span className="text-fg-subtle">–</span>;
   return (
     <ul className="max-w-md space-y-1">
       {items.map((m, i) => (
@@ -116,7 +116,7 @@ export default function Sitemaps() {
             <div className="h-56" role="img" aria-label="Sitemap URLs by lastmod year">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={years} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" vertical={false} />
                   <XAxis dataKey="year" tick={axisTick} tickLine={false} axisLine={{ stroke: "#94a3b855" }} />
                   <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} width={44} />
                   <ChartTooltip cursor={{ fill: "#94a3b822" }} contentStyle={tooltipStyle} labelStyle={{ color: "#f8fafc" }} itemStyle={{ color: "#f8fafc" }} />

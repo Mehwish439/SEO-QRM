@@ -337,12 +337,20 @@ class Crawler:
                     body, rendered = html.encode("utf-8"), True
             parsed: ParsedPage = await asyncio.to_thread(
                 parse_html, body, url, "text/html; charset=utf-8" if rendered else res.headers.get("content-type", ""))
+            raw_parsed: ParsedPage | None = None
+            if rendered:  # keep what the server sent, so the analysis can compare it with the rendered DOM
+                raw_parsed = await asyncio.to_thread(parse_html, res.body, url, res.headers.get("content-type", ""))
             directives = robots_directives(parsed.meta_robots, x_robots)
             ok, reason = indexability(res.status, True, directives, parsed.canonical, url)
             h1 = next((h["text"] for h in parsed.headings if h["level"] == 1 and h["text"]), None)
             data = parsed.to_data()
             data["x_robots_tag"] = x_robots
             data["rendered"] = rendered
+            if raw_parsed is not None:
+                from ..audit.rendering import render_diff  # local import: audit modules import crawler helpers
+                data["render_diff"] = render_diff(raw_parsed, parsed)
+                data["app_root_empty"] = raw_parsed.app_root_empty  # source-HTML signals describe the served HTML
+                data["scripts"] = raw_parsed.scripts
             data["truncated"] = res.truncated
             data["hsts"] = bool(res.headers.get("strict-transport-security"))
             row.update(is_html=True, indexable=ok, indexability_reason=reason, title=parsed.title,

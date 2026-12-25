@@ -63,6 +63,21 @@ describe("Discover SERP Opportunities", () => {
     expect(JSON.parse(String(add.init!.body))).toEqual({ ids: ["q1"], target: "growth_plan" });
   });
 
+  it("labels qualified results by category and says how many unrelated results were set aside", async () => {
+    const comps = [
+      { position: 1, url: "https://acme.test/seo-chicago/", domain: "acme.test", title: "Acme", page_type: "service", known_competitor: false,
+        category: "direct_competitor", category_label: "Direct competitor", category_reason: "offers the searched service in Chicago" },
+      { position: 2, url: "https://clutch.co/seo-firms/chicago", domain: "clutch.co", title: "Top 10", page_type: "directory", known_competitor: false,
+        category: "directory", category_label: "Directory or aggregator", category_reason: "it competes for the search but is not a business competitor" }];
+    vi.stubGlobal("fetch", vi.fn(async () => json({ latest: { job_id: 8 }, shown: { job_id: 8, created_at: "x",
+      result: result({ opportunities: [opp({ competitors: comps, relevant_results: 3, excluded_results: { Irrelevant: 2, "Social platform": 1 } })] }) }, kept_previous: false })));
+    wrap(<SerpDiscovery siteId={7} />);
+    fireEvent.click(await screen.findByText("ppc management springfield"));
+    expect(screen.getByText("Direct competitor")).toHaveAttribute("title", "offers the searched service in Chicago");
+    expect(screen.getByText("Directory or aggregator")).toBeInTheDocument();
+    expect(screen.getByTestId("excluded-results")).toHaveTextContent("Set aside as not relevant to this search: 2 irrelevant, 1 social platform");
+  });
+
   it("explains missing information and a kept previous run", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ latest: { job_id: 9, message: "The search provider failed (CAPTCHA)." },
       shown: { job_id: 8, created_at: "x", result: result({ status: "completed", missing: ["Business Profile: none has been built for this project."],

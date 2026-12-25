@@ -11,11 +11,20 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..audit import scope_info, site_health
+from ..audit import scope_info, site_health, technical_meta
 from ..audit.analysis import SCORING_TEXT, rescore
 from ..audit.hreflang import locale_from_path
 from ..audit.rules import RULES, SEVERITIES, TIER_LABELS, rule_dict, tier_of
-from ..audit.schema_validator import LOCAL_TYPES, all_types, recommend_types, validate_jsonld
+from ..audit.schema_validator import (
+    LOCAL_TYPES,
+    NOT_ELIGIBILITY,
+    all_types,
+    conflicts,
+    features_for,
+    recommend_types,
+    validate_jsonld,
+    validate_microdata,
+)
 from ..config import get_settings
 from ..crawler.engine import CrawlConfig, check_entry
 from ..crawler.fetcher import Fetcher
@@ -217,7 +226,9 @@ def issue_summary(crawl_id: int, user: User = Depends(current_user), db: Session
     crawl = get_crawl_for(db, user, crawl_id)
     rows = db.execute(select(Issue.rule_id, func.count()).where(Issue.crawl_id == crawl.id).group_by(Issue.rule_id)).all()
     order = {s: i for i, s in enumerate(SEVERITIES)}
-    groups = sorted(({**rule_dict(r), "count": c} for r, c in rows if r in RULES), key=lambda g: (order[g["severity"]], -g["count"]))
+    ctx = _meta_ctx(crawl)
+    groups = sorted(({**rule_dict(r), "count": c, "meta": technical_meta.meta(r, **ctx)} for r, c in rows if r in RULES),
+                    key=lambda g: (order[g["severity"]], -g["count"]))
     out = {"crawl": crawl_out(crawl), "groups": groups, "checks_total": len(RULES),
            "by_severity": {s: sum(g["count"] for g in groups if g["severity"] == s) for s in SEVERITIES},
            "by_category": {c: sum(g["count"] for g in groups if g["category"] == c) for c in sorted({g["category"] for g in groups})},
@@ -243,8 +254,15 @@ def issue_detail(crawl_id: int, rule_id: str, page: int = 1, per_page: int = 50,
     base = select(Issue).where(Issue.crawl_id == crawl.id, Issue.rule_id == rule_id)
     total = db.scalar(select(func.count()).select_from(base.subquery()))
     rows = db.scalars(base.order_by(Issue.url).offset(offset).limit(limit)).all()
-    return {"rule": rule_dict(rule_id), "total": total, "page": page, "per_page": limit,
-            "items": [{"page_id": i.page_id, "url": i.url, "details": i.details} for i in rows]}
+    return {"rule": rule_dict(rule_id), "meta": technical_meta.meta(rule_id, **_meta_ctx(crawl)), "total": total, "page": page,
+            "per_page": limit,
+            "items": [{"page_id": i.page_id, "url": i.url, "details": i.details, "evidence": technical_meta.evidence(rule_id, i.details)}
+                      for i in rows]}
+
+
+def _meta_ctx(crawl: Crawl) -> dict:
+    """Crawl-level facts that change how sure a finding is (page limit reached, JavaScript rendered or not)."""
+    return {"limit_reached": bool((crawl.stats or {}).get("limit_reached")), "rendered": bool((crawl.config or {}).get("render_js"))}
 
 
 # ----------------------------------------------------------------------------- links / redirects / duplicates
@@ -633,19 +651,30 @@ def schema_report(crawl_id: int, user: User = Depends(current_user), db: Session
         for t in set(types):
             type_pages[t] += 1
         result = validate_jsonld(items)
+        micro = validate_microdata(data.get("microdata") or [])
+        clash = conflicts(items)
+        rdfa = data.get("rdfa_types") or []
         q_heads = sum(1 for h in data.get("headings", []) if is_question(h.get("text", "")))
         recs = recommend_types({"url": url, "depth": depth, "types": types, "question_headings": q_heads}) if indexable else []
-        if not items and not data.get("microdata_types") and not data.get("jsonld_errors"):
+        if not items and not data.get("microdata_types") and not data.get("jsonld_errors") and not rdfa:
             without += 1
-        if items or data.get("jsonld_errors") or data.get("microdata_types") or recs:
-            pages.append({"page_id": pid, "url": url, "types": types, "microdata": data.get("microdata_types", []),
-                          "errors": result["errors"] + len(data.get("jsonld_errors", [])), "warnings": result["warnings"],
-                          "problems": (data.get("jsonld_errors", []) + [f["message"] for f in result["findings"] if f["level"] != "warning"])[:8],
-                          "recommended": recs})
+        if items or data.get("jsonld_errors") or data.get("microdata_types") or rdfa or recs:
+            md_types = [t.rstrip("/").rsplit("/", 1)[-1] for t in data.get("microdata_types", [])]
+            pages.append({"page_id": pid, "url": url, "types": types, "microdata": data.get("microdata_types", []), "rdfa": rdfa,
+                          "formats": [f for f, on in (("JSON-LD", bool(items or data.get("jsonld_errors"))),
+                                                      ("Microdata", bool(data.get("microdata_types"))), ("RDFa", bool(rdfa))) if on],
+                          "related_features": features_for(types + md_types + rdfa),
+                          "errors": result["errors"] + len(data.get("jsonld_errors", [])) + len(micro), "warnings": result["warnings"],
+                          "problems": (data.get("jsonld_errors", []) + [f["message"] for f in result["findings"] if f["level"] != "warning"]
+                                       + [f["message"] for f in micro] + clash)[:8],
+                          "conflicts": clash, "recommended": recs})
     pages.sort(key=lambda p: (-p["errors"], -p["warnings"]))
     return {"types": dict(sorted(type_pages.items(), key=lambda kv: -kv[1])), "pages": pages[:1000], "pages_without_schema": without,
             "pages_with_errors": sum(1 for p in pages if p["errors"]),
-            "note": "Validation covers required/recommended properties for common rich-result types; it is not a full schema.org validator."}
+            "note": "Validation covers required/recommended properties for common types; it is not a full schema.org validator. "
+                    + NOT_ELIGIBILITY,
+            "features_note": "'Related search feature' names the Google feature a type is used for. It is context only: "
+                             "eligibility is not checked and is never implied."}
 
 
 @router.get("/crawls/{crawl_id}/hreflang")

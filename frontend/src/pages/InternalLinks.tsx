@@ -23,9 +23,9 @@ function DistributionChart({ data, color, xLabel }: { data: { name: string; page
     <div className="h-64" role="img" aria-label={`${xLabel} distribution`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 16, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" vertical={false} />
           <XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={{ stroke: "#94a3b855" }}
-            label={{ value: xLabel, position: "insideBottom", offset: -8, fontSize: 11, fill: "#94a3b8" }} />
+            label={{ value: xLabel, position: "insideBottom", offset: -8, fontSize: 11, fill: "rgb(var(--chart-axis))" }} />
           <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} width={44} />
           <ChartTooltip cursor={{ fill: "#94a3b822" }} contentStyle={tooltipStyle} labelStyle={{ color: "#f8fafc" }} itemStyle={{ color: "#f8fafc" }} />
           <Bar dataKey="pages" name="Pages" fill={color} radius={[4, 4, 0, 0]} maxBarSize={56} />
@@ -44,7 +44,7 @@ function PagesTable({ rows, crawlId, base, empty }: { rows: any[]; crawlId: numb
       key: "url", header: "URL", render: (r) => (
         <div className="max-w-xl">
           <Url href={r.url} label={shortUrl(r.url, base)} />
-          {r.title && <div className="truncate text-xs text-slate-500 dark:text-slate-400">{r.title}</div>}
+          {r.title && <div className="truncate text-xs text-fg-muted">{r.title}</div>}
         </div>
       ),
     },
@@ -216,7 +216,7 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600 dark:text-slate-300">
+        <p className="text-sm text-fg-muted">
           Showing <span className="font-semibold tabular-nums">{fmtInt(q.data.shown)}</span> of{" "}
           <span className="font-semibold tabular-nums">{fmtInt(q.data.total_pages)}</span> pages (highest internal PageRank first) and{" "}
           <span className="tabular-nums">{fmtInt(edges.length)}</span> links between them.
@@ -257,7 +257,7 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
           ))}
         </svg>
         {hovered && tip && (
-          <div className="pointer-events-none absolute z-10 w-64 rounded-lg bg-slate-900 p-2.5 text-xs text-white shadow-lg dark:bg-slate-700"
+          <div className="pointer-events-none absolute z-10 w-64 rounded-lg bg-inverse p-2.5 text-xs text-inverse-fg shadow-overlay"
             style={{ left: Math.max(4, Math.min(tip.x + 14, (wrapRef.current?.clientWidth ?? 600) - 264)), top: tip.y + 14 }}>
             <div className="break-all font-medium">{hovered.path}</div>
             {hovered.title && <div className="mt-0.5 line-clamp-2 text-slate-300">{hovered.title}</div>}
@@ -267,17 +267,17 @@ function LinkGraph({ crawlId }: { crawlId: number }) {
               <span>Depth: {hovered.depth ?? "unreachable"}</span>
               <span>Status: {hovered.status ?? "–"}</span>
             </div>
-            <div className="mt-1.5 text-slate-400">
+            <div className="mt-1.5 text-fg-subtle">
               In this view: <span className="text-violet-300">{hoverEdges.length - outCount} in</span>, <span className="text-brand-200">{outCount} out</span>. Click to open.
             </div>
           </div>
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fg-muted">
         {NODE_KINDS.map((k) => (
           <span key={k.id} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: k.color }} />{k.label}</span>
         ))}
-        <span className="text-slate-500 dark:text-slate-400">Node size = internal PageRank. Rings = clicks from the start URL. Scroll to zoom, drag to pan.</span>
+        <span className="text-fg-muted">Node size = internal PageRank. Rings = clicks from the start URL. Scroll to zoom, drag to pan.</span>
       </div>
     </div>
   );
@@ -296,16 +296,16 @@ function Opportunities({ crawlId, base }: { crawlId: number; base?: string }) {
       key: "source", header: "Add a link on", render: (r) => (
         <div className="max-w-sm">
           <Url href={r.source_url} label={shortUrl(r.source_url, base)} />
-          {r.source_title && <div className="truncate text-xs text-slate-500 dark:text-slate-400">{r.source_title}</div>}
+          {r.source_title && <div className="truncate text-xs text-fg-muted">{r.source_title}</div>}
         </div>
       ),
     },
-    { key: "arrow", header: "", render: () => <ArrowRight className="mt-0.5 h-4 w-4 text-slate-400" aria-label="links to" /> },
+    { key: "arrow", header: "", render: () => <ArrowRight className="mt-0.5 h-4 w-4 text-fg-subtle" aria-label="links to" /> },
     {
       key: "target", header: "Pointing to", render: (r) => (
         <div className="max-w-sm">
           <Url href={r.target_url} label={shortUrl(r.target_url, base)} />
-          {r.target_title && <div className="truncate text-xs text-slate-500 dark:text-slate-400">{r.target_title}</div>}
+          {r.target_title && <div className="truncate text-xs text-fg-muted">{r.target_title}</div>}
         </div>
       ),
     },
@@ -314,13 +314,13 @@ function Opportunities({ crawlId, base }: { crawlId: number; base?: string }) {
   ];
   return (
     <>
-      {q.data?.method && <div className="border-b border-slate-100 p-4 dark:border-slate-800"><Notice>{q.data.method}</Notice></div>}
+      {q.data?.method && <div className="border-b border-line p-4"><Notice>{q.data.method}</Notice></div>}
       <DataTable columns={columns} rows={items.slice((page - 1) * perPage, page * perPage)} rowKey={(r, i) => `${r.source_url}|${r.target_url}|${i}`}
         empty={<EmptyState title="No link opportunities found" description="No indexable page mentions another page's topic without already linking to it." />} />
       {items.length > 0 && (
         <div className="flex flex-wrap items-center justify-between">
           <Pagination page={page} perPage={perPage} total={items.length} onPage={setPage} />
-          {q.data.total > items.length && <span className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Top {fmtInt(items.length)} of {fmtInt(q.data.total)} suggestions</span>}
+          {q.data.total > items.length && <span className="px-3 py-2 text-xs text-fg-muted">Top {fmtInt(items.length)} of {fmtInt(q.data.total)} suggestions</span>}
         </div>
       )}
     </>
@@ -353,7 +353,7 @@ export default function InternalLinks() {
   const base = site?.url;
 
   const anchorColumns: Column<any>[] = [
-    { key: "anchor", header: "Anchor text", render: (a) => <span className="block max-w-md break-words">{a.anchor || <span className="italic text-slate-400">(empty)</span>}</span> },
+    { key: "anchor", header: "Anchor text", render: (a) => <span className="block max-w-md break-words">{a.anchor || <span className="italic text-fg-subtle">(empty)</span>}</span> },
     { key: "links", header: "Links", align: "right", render: (a) => fmtInt(a.links) },
     { key: "targets", header: "Distinct targets", align: "right", tooltip: "Number of different URLs this exact anchor text points to", render: (a) => fmtInt(a.targets) },
     {
@@ -361,7 +361,7 @@ export default function InternalLinks() {
         <div className="flex gap-1">
           {a.generic && <Badge tone="amber" title="Generic anchors tell users and search engines nothing about the target">generic</Badge>}
           {a.ambiguous && <Badge tone="purple" title="The same anchor text points to more than three different pages">ambiguous</Badge>}
-          {!a.generic && !a.ambiguous && <span className="text-slate-400">–</span>}
+          {!a.generic && !a.ambiguous && <span className="text-fg-subtle">–</span>}
         </div>
       ),
     },

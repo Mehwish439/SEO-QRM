@@ -25,7 +25,7 @@ const JOB_TONE: Record<string, string> = { completed: "green", running: "blue", 
 const linkClass = "text-xs font-medium text-brand-700 hover:underline dark:text-brand-300";
 const CHART_H = 200;
 const NoChart = ({ text, action }: { text: string; action?: React.ReactNode }) => (
-  <div className="flex h-28 flex-col items-center justify-center gap-2 text-center text-xs text-slate-500 dark:text-slate-400">{text}{action}</div>
+  <div className="flex h-28 flex-col items-center justify-center gap-2 text-center text-xs text-fg-muted">{text}{action}</div>
 );
 
 /* ------------------------------------------------------------------ date ranges */
@@ -41,26 +41,26 @@ const spanDays = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00
 function SiteCard({ s, selected, onSelect }: { s: Site; selected: boolean; onSelect: () => void }) {
   const sev = s.last_crawl?.issues_by_severity;
   return (
-    <div className={`rounded-xl border bg-white p-4 shadow-card transition dark:bg-slate-900 ${selected ? "border-brand-500 ring-1 ring-brand-500/30 dark:border-brand-400" : "border-slate-200/90 hover:border-slate-300 dark:border-slate-800"}`}>
+    <div className={`rounded-xl border bg-surface p-3.5 shadow-card transition-[border-color,box-shadow] ${selected ? "border-brand-500 ring-1 ring-brand-500/30 dark:border-brand-400" : "border-line hover:border-line-strong hover:shadow-raised"}`}>
       <div className="flex items-start gap-3">
         <ScoreRing score={headlineOf(s.last_crawl)} size={64} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="truncate text-sm font-semibold text-ink dark:text-slate-100">{s.name}</h3>
+            <h3 className="truncate text-sm font-semibold text-fg">{s.name}</h3>
             {selected && <Badge tone="indigo">selected</Badge>}
           </div>
-          <div className="truncate text-xs text-slate-500 dark:text-slate-400">{s.domain}</div>
+          <div className="truncate text-xs text-fg-muted">{s.domain}</div>
           {s.last_crawl?.health && <ScoreLabel health={s.last_crawl.health} className="mt-1" />}
           <div className="mt-2 flex flex-wrap gap-1">
             {sev ? SEVERITIES.map((k) => (
-              <span key={k} title={`${k} issues`} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span key={k} title={`${k} issues`} className="inline-flex items-center gap-1 rounded-md bg-surface-3 px-1.5 py-0.5 text-xs tabular-nums text-fg">
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: SEVERITY_COLOR[k] }} />{fmtInt(sev[k] ?? 0)}
               </span>
-            )) : <span className="text-xs text-slate-500 dark:text-slate-400">No completed crawl yet</span>}
+            )) : <span className="text-xs text-fg-muted">No completed crawl yet</span>}
           </div>
         </div>
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-fg-muted">
         {s.active_crawl ? (
           <Link to="/crawler" onClick={onSelect} className="inline-flex items-center gap-1.5 font-medium text-brand-700 hover:underline dark:text-brand-300"><Loader2 className="h-3.5 w-3.5 animate-spin" /> crawling…</Link>
         ) : <span>Last crawl: {s.last_crawl ? timeAgo(s.last_crawl.finished_at) : "never"}</span>}
@@ -124,13 +124,13 @@ function SearchPerformance({ site, range, custom }: { site: Site; range: RangeId
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <MetricCard label="Organic clicks" icon={<MousePointerClick />} value={fmtInt(t.clicks)} tooltip="Clicks from Google Search results to your site (Search Console)."
-          delta={cmp ? <span className="text-slate-400">{cmp}</span> : <Delta now={t.clicks} before={p?.clicks} />} chart={<Sparkline data={series} dataKey="clicks" color={chartSemantic.primary} label="Clicks trend" />} />
+          delta={cmp ? <span className="text-fg-subtle">{cmp}</span> : <Delta now={t.clicks} before={p?.clicks} />} chart={<Sparkline data={series} dataKey="clicks" color={chartSemantic.primary} label="Clicks trend" />} />
         <MetricCard label="Search impressions" icon={<Eye />} value={fmtInt(t.impressions)} tooltip="How often your pages were shown in Google Search results."
-          delta={cmp ? <span className="text-slate-400">{cmp}</span> : <Delta now={t.impressions} before={p?.impressions} />} chart={<Sparkline data={series} dataKey="impressions" color={chartSemantic.primary} label="Impressions trend" />} />
+          delta={cmp ? <span className="text-fg-subtle">{cmp}</span> : <Delta now={t.impressions} before={p?.impressions} />} chart={<Sparkline data={series} dataKey="impressions" color={chartSemantic.primary} label="Impressions trend" />} />
         <MetricCard label="Average CTR" icon={<Target />} value={t.impressions ? fmtPct(t.ctr, 2) : null} tooltip="Clicks divided by impressions. Low CTR at a good position usually means the title or description could be more compelling."
-          delta={cmp ? <span className="text-slate-400">{cmp}</span> : <Delta now={t.ctr} before={p?.ctr} format="points" />} chart={<Sparkline data={series} dataKey="ctr_pct" color={chartSemantic.positive} label="CTR trend" />} />
+          delta={cmp ? <span className="text-fg-subtle">{cmp}</span> : <Delta now={t.ctr} before={p?.ctr} format="points" />} chart={<Sparkline data={series} dataKey="ctr_pct" color={chartSemantic.positive} label="CTR trend" />} />
         <MetricCard label="Average position" icon={<TrendingUp />} value={t.position === null || t.position === undefined ? null : fmtNum(t.position, 1)} tooltip="Impression-weighted average ranking position. Lower is better."
-          delta={cmp ? <span className="text-slate-400">{cmp}</span> : <Delta now={t.position} before={p?.position} goodWhen="down" format="absolute" />} chart={<Sparkline data={series} dataKey="position" color={chartSemantic.warning} label="Position trend" />} />
+          delta={cmp ? <span className="text-fg-subtle">{cmp}</span> : <Delta now={t.position} before={p?.position} goodWhen="down" format="absolute" />} chart={<Sparkline data={series} dataKey="position" color={chartSemantic.warning} label="Position trend" />} />
       </div>
       {series.length > 1 && (
         <div className="grid gap-3 lg:grid-cols-2">
@@ -160,12 +160,12 @@ function KeywordPerformance({ queries }: { queries: any[] }) {
       {!top.length ? <NoChart text="No query rows in this period." /> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
-            <thead><tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+            <thead><tr className="border-b border-line bg-surface-2 text-[11px] uppercase tracking-wide text-fg-muted">
               <th className="px-4 py-2 text-left font-medium">Query</th><th className="px-3 py-2 text-right font-medium">Clicks</th><th className="px-3 py-2 text-right font-medium">Impressions</th>
               <th className="px-3 py-2 text-right font-medium">CTR</th><th className="px-4 py-2 text-right font-medium">Position</th></tr></thead>
             <tbody>{top.map((q) => (
-              <tr key={q.key} className="border-b border-slate-100 last:border-0 dark:border-slate-800/70">
-                <td className="max-w-xs truncate px-4 py-2 font-medium text-ink dark:text-slate-100" title={q.key}>{q.key}</td>
+              <tr key={q.key} className="border-b border-line last:border-0">
+                <td className="max-w-xs truncate px-4 py-2 font-medium text-fg" title={q.key}>{q.key}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{fmtInt(q.clicks)}</td><td className="px-3 py-2 text-right tabular-nums">{fmtInt(q.impressions)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{q.impressions ? fmtPct(q.ctr, 1) : "Not available"}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{q.position === null || q.position === undefined ? "Not available" : fmtNum(q.position, 1)}</td>
@@ -192,13 +192,13 @@ function TrendsInsights({ site }: { site: Site }) {
       ) : (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-accent-50 px-3 py-2 dark:bg-accent-900/30"><div className="flex items-center gap-1 text-xs text-accent-800 dark:text-accent-300"><TrendingUp className="h-3.5 w-3.5" />Rising</div><div className="text-lg font-semibold tabular-nums text-ink dark:text-slate-100">{fmtInt(rising.length)}</div></div>
-            <div className="rounded-lg bg-red-50 px-3 py-2 dark:bg-red-950/30"><div className="flex items-center gap-1 text-xs text-red-700 dark:text-red-300"><TrendingDown className="h-3.5 w-3.5" />Falling or losing clicks</div><div className="text-lg font-semibold tabular-nums text-ink dark:text-slate-100">{fmtInt(falling.length)}</div></div>
+            <div className="rounded-lg bg-accent-50 px-3 py-2 dark:bg-accent-900/30"><div className="flex items-center gap-1 text-xs text-accent-800 dark:text-accent-300"><TrendingUp className="h-3.5 w-3.5" />Rising</div><div className="text-lg font-semibold tabular-nums text-fg">{fmtInt(rising.length)}</div></div>
+            <div className="rounded-lg bg-red-50 px-3 py-2 dark:bg-red-950/30"><div className="flex items-center gap-1 text-xs text-red-700 dark:text-red-300"><TrendingDown className="h-3.5 w-3.5" />Falling or losing clicks</div><div className="text-lg font-semibold tabular-nums text-fg">{fmtInt(falling.length)}</div></div>
           </div>
           {rising.length > 0 && <ul className="space-y-1 text-sm">{rising.slice(0, 5).map((k) => (
             <li key={k.keyword} className="flex items-center justify-between gap-2"><span className="truncate" title={k.keyword}>{k.keyword}</span>
-              <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">{typeof k.trend_score === "number" ? `Trends interest ${k.trend_score}/100` : k.intent ? titleCase(k.intent) : ""}</span></li>))}</ul>}
-          <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">Direction comes from Google Ads monthly history where available. Google Trends interest is relative (0–100) and is not search volume. Run from {timeAgo(last.created_at)}.</p>
+              <span className="shrink-0 text-xs text-fg-muted">{typeof k.trend_score === "number" ? `Trends interest ${k.trend_score}/100` : k.intent ? titleCase(k.intent) : ""}</span></li>))}</ul>}
+          <p className="text-[11px] leading-snug text-fg-muted">Direction comes from Google Ads monthly history where available. Google Trends interest is relative (0–100) and is not search volume. Run from {timeAgo(last.created_at)}.</p>
         </div>
       )}
     </Card>
@@ -322,23 +322,23 @@ function RecommendationSummary({ qrm }: { qrm: any }) {
     <Card title="AI recommendations" description="Status of every recommendation, and the most important open ones" actions={<Link to="/recommendations" className={linkClass}>Open workspace</Link>}>
       {total > 0 ? (
         <>
-          <div className="flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="img" aria-label="Recommendation status distribution">
+          <div className="flex h-2 overflow-hidden rounded-full bg-surface-3" role="img" aria-label="Recommendation status distribution">
             {order.map(([k, , cls]) => by[k] ? <div key={k} className={`${cls} border-r-2 border-white last:border-0 dark:border-slate-900`} style={{ width: `${(by[k] / total) * 100}%` }} title={`${k}: ${by[k]}`} /> : null)}
           </div>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted">
             {order.map(([k, label, cls]) => <span key={k} className="inline-flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${cls}`} />{label} <b className="tabular-nums">{fmtInt(by[k] ?? 0)}</b></span>)}
           </div>
         </>
       ) : null}
-      <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+      <ul className="mt-3 divide-y divide-line">
         {recs.top.slice(0, 5).map((r: any) => (
           <li key={r.id} className="flex items-start gap-3 py-2">
             <PriorityIndicator priority={r.severity} className="mt-0.5 w-20 shrink-0" />
-            <div className="min-w-0"><div className="text-sm font-medium text-ink dark:text-slate-100">{r.title}</div>
-              <div className="truncate text-xs text-slate-500 dark:text-slate-400" title={r.url}>{r.site} · {shortUrl(r.url)}</div></div>
+            <div className="min-w-0"><div className="text-sm font-medium text-fg">{r.title}</div>
+              <div className="truncate text-xs text-fg-muted" title={r.url}>{r.site} · {shortUrl(r.url)}</div></div>
           </li>
         ))}
-        {!recs.top.length && <li className="py-2 text-sm text-slate-500">No open recommendations. Run the AI SEO Agent after a crawl.</li>}
+        {!recs.top.length && <li className="py-2 text-sm text-fg-muted">No open recommendations. Run the AI SEO Agent after a crawl.</li>}
       </ul>
     </Card>
   );
@@ -352,11 +352,11 @@ function RecentImprovements({ site }: { site: Site }) {
       {q.isLoading ? <SkeletonRows rows={4} /> : q.error ? <ErrorBox error={q.error} /> : !items.length ? (
         <NoChart text="No applied improvements yet. Approve and publish a recommendation, then mark it as published." />
       ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">{items.map((r) => (
+        <ul className="divide-y divide-line">{items.map((r) => (
           <li key={r.id} className="flex items-start gap-2 py-2">
             {r.status === "verified" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-600" /> : <Loader2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />}
-            <div className="min-w-0"><div className="text-sm text-ink dark:text-slate-100">{r.title}</div>
-              <div className="truncate text-xs text-slate-500 dark:text-slate-400">{r.status === "verified" ? "Verified by a later crawl" : "Awaiting verification"} · {shortUrl(r.url)}</div></div>
+            <div className="min-w-0"><div className="text-sm text-fg">{r.title}</div>
+              <div className="truncate text-xs text-fg-muted">{r.status === "verified" ? "Verified by a later crawl" : "Awaiting verification"} · {shortUrl(r.url)}</div></div>
           </li>))}</ul>
       )}
     </Card>
@@ -375,10 +375,10 @@ function PageSpeedOverview({ site }: { site: Site }) {
           {["mobile", "desktop"].map((s) => {
             const r = latestBy(s);
             return (
-              <div key={s} className="rounded-lg border border-slate-100 p-3 text-center dark:border-slate-800">
-                <div className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{titleCase(s)}</div>
-                {r ? <><ScoreRing score={r.scores?.performance} size={76} label="perf." /><div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">LCP {r.lab?.LCP?.value ? `${(r.lab.LCP.value / 1000).toFixed(1)} s` : "Not available"} · {timeAgo(r.created_at)}</div></>
-                  : <div className="py-6 text-xs text-slate-400">Not tested</div>}
+              <div key={s} className="rounded-lg border border-line p-3 text-center">
+                <div className="mb-1 text-xs font-medium text-fg-muted">{titleCase(s)}</div>
+                {r ? <><ScoreRing score={r.scores?.performance} size={76} label="perf." /><div className="mt-1 text-[11px] text-fg-muted">LCP {r.lab?.LCP?.value ? `${(r.lab.LCP.value / 1000).toFixed(1)} s` : "Not available"} · {timeAgo(r.created_at)}</div></>
+                  : <div className="py-6 text-xs text-fg-subtle">Not tested</div>}
               </div>
             );
           })}
@@ -396,12 +396,12 @@ function CompetitorOverview({ site }: { site: Site }) {
       {q.isLoading ? <SkeletonRows rows={4} /> : q.error ? <ErrorBox error={q.error} /> : !list.length ? (
         <NoChart text="Add competitors to compare pages, content gaps and shared topics." action={<Link to="/competitors" className={linkClass}>Add a competitor</Link>} />
       ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">{list.slice(0, 5).map((c) => (
+        <ul className="divide-y divide-line">{list.slice(0, 5).map((c) => (
           <li key={c.id} className="flex items-center gap-3 py-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-xs font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">{(c.name || c.domain || "?").slice(0, 2)}</span>
-            <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium text-ink dark:text-slate-100">{c.name}</div>
-              <div className="truncate text-xs text-slate-500 dark:text-slate-400">{c.domain} · {c.profile ? `${fmtInt(c.profile.urls_crawled)} pages · crawled ${timeAgo(c.profile.crawled_at)}` : c.crawl_running ? "crawling…" : "not crawled yet"}</div></div>
-            <div className="text-right text-xs text-slate-500 dark:text-slate-400">{c.profile?.keyword_overlap ? <><b className="tabular-nums text-ink dark:text-slate-100">{fmtInt(c.profile.keyword_overlap.shared_terms)}</b> shared topics</> : null}</div>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-3 text-xs font-semibold uppercase text-fg-muted">{(c.name || c.domain || "?").slice(0, 2)}</span>
+            <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium text-fg">{c.name}</div>
+              <div className="truncate text-xs text-fg-muted">{c.domain} · {c.profile ? `${fmtInt(c.profile.urls_crawled)} pages · crawled ${timeAgo(c.profile.crawled_at)}` : c.crawl_running ? "crawling…" : "not crawled yet"}</div></div>
+            <div className="text-right text-xs text-fg-muted">{c.profile?.keyword_overlap ? <><b className="tabular-nums text-fg">{fmtInt(c.profile.keyword_overlap.shared_terms)}</b> shared topics</> : null}</div>
           </li>))}</ul>
       )}
     </Card>
@@ -412,22 +412,22 @@ function CrawlActivity({ qrm, jobs }: { qrm: any; jobs: any[] }) {
   const shownJobs = useShowMore(jobs, 4);
   return (
     <Card title="Recent crawl activity" description="Audits and background jobs" padded={false}>
-      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+      <ul className="divide-y divide-line">
         {qrm.recent_audits.slice(0, 4).map((a: any) => (
           <li key={`a${a.id}`} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
-            <span className="min-w-0 truncate">{a.site} <span className="text-xs text-slate-500">audit #{a.id}</span> {a.scope_corrected && <ScopeCorrectedBadge />}</span>
-            <span className="flex shrink-0 items-center gap-2 text-xs text-slate-500"><Badge tone={JOB_TONE[a.status] ?? "gray"}>{a.status}</Badge>{a.status !== "completed" ? "–" : a.score === null ? "Not available" : `${a.legacy ? "Legacy v1 " : "Site Health v2 "}${a.score}`} · {timeAgo(a.at)}</span>
+            <span className="min-w-0 truncate">{a.site} <span className="text-xs text-fg-muted">audit #{a.id}</span> {a.scope_corrected && <ScopeCorrectedBadge />}</span>
+            <span className="flex shrink-0 items-center gap-2 text-xs text-fg-muted"><Badge tone={JOB_TONE[a.status] ?? "gray"}>{a.status}</Badge>{a.status !== "completed" ? "–" : a.score === null ? "Not available" : `${a.legacy ? "Legacy v1 " : "Site Health v2 "}${a.score}`} · {timeAgo(a.at)}</span>
           </li>
         ))}
         {shownJobs.visible.map((j) => (
           <li key={`j${j.id}`} className="px-4 py-2">
-            <div className="flex items-center gap-2"><span className="text-sm text-ink dark:text-slate-100">{titleCase(j.kind)}</span><Badge tone={JOB_TONE[j.status] ?? "gray"}>{j.status}</Badge>
-              <span className="ml-auto whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">{timeAgo(j.finished_at ?? j.created_at)}</span></div>
+            <div className="flex items-center gap-2"><span className="text-sm text-fg">{titleCase(j.kind)}</span><Badge tone={JOB_TONE[j.status] ?? "gray"}>{j.status}</Badge>
+              <span className="ml-auto whitespace-nowrap text-xs text-fg-muted">{timeAgo(j.finished_at ?? j.created_at)}</span></div>
             {j.status === "running" ? <div className="mt-1.5"><ProgressBar value={j.progress ?? 0} label={j.message ?? "Working…"} /></div>
               : j.error ? <div className="mt-0.5 break-words text-xs text-red-600 dark:text-red-400">{j.error}</div> : null}
           </li>
         ))}
-        {!qrm.recent_audits.length && !jobs.length && <li className="px-4 py-6 text-center text-sm text-slate-500">No crawls yet. <Link to="/crawler" className={linkClass}>Start one</Link></li>}
+        {!qrm.recent_audits.length && !jobs.length && <li className="px-4 py-6 text-center text-sm text-fg-muted">No crawls yet. <Link to="/crawler" className={linkClass}>Start one</Link></li>}
       </ul>
       {shownJobs.toggle}
     </Card>
@@ -439,13 +439,13 @@ function Alerts({ alerts }: { alerts: any[] }) {
   return (
     <Card title="Recent alerts" padded={false} actions={<Link to="/monitoring" className={linkClass}>All alerts</Link>}>
       {!alerts.length ? <NoChart text="No alerts. Monitors raise them when something changes." /> : (<>
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="divide-y divide-line">
           {shown.visible.map((a) => (
             <li key={a.id} className="flex items-start gap-3 px-4 py-2">
               <SeverityBadge severity={a.severity} />
               <div className="min-w-0 flex-1">
-                <div className={`break-words text-sm ${a.read ? "text-slate-600 dark:text-slate-400" : "font-medium text-ink dark:text-slate-100"}`}>{a.title}</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">{a.site ?? "Unknown site"} · {timeAgo(a.created_at)}</div>
+                <div className={`break-words text-sm ${a.read ? "text-fg-muted" : "font-medium text-fg"}`}>{a.title}</div>
+                <div className="text-xs text-fg-muted">{a.site ?? "Unknown site"} · {timeAgo(a.created_at)}</div>
               </div>
               {!a.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-500" title="Unread" />}
             </li>
@@ -493,9 +493,9 @@ function DashboardBody({ sites, alerts, jobs }: { sites: Site[]; alerts: any[]; 
   return (
     <>
       <PageHeader title="Dashboard" icon={<LayoutDashboard />}
-        description={site ? <>SEO overview for <span className="font-medium text-slate-700 dark:text-slate-200">{site.name}</span> · {site.domain}</> : "SEO overview"}
+        description={site ? <>SEO overview for <span className="font-medium text-fg">{site.name}</span>{site.domain && site.domain !== site.name ? ` · ${site.domain}` : ""}</> : "SEO overview"}
         actions={<Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => navigate("/sites")}>Manage websites</Button>} />
-      <div className="space-y-6">
+      <div className="space-y-7">
         {sites.length > 1 && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {sites.map((s) => <SiteCard key={s.id} s={s} selected={site?.id === s.id} onSelect={() => setSiteId(s.id)} />)}
@@ -511,12 +511,12 @@ function DashboardBody({ sites, alerts, jobs }: { sites: Site[]; alerts: any[]; 
 
         {site && (
           <section aria-label="Search performance">
-            <SectionHeading title="Search performance" description="Google Search Console data for the selected period, compared with the previous period of the same length"
+            <SectionHeading title="Search performance" description="Google Search Console, compared with the previous period of the same length"
               actions={<>
                 <SegmentedControl label="Date range" options={RANGES} value={range} onChange={setRange} />
                 {range === "custom" && <span className="flex items-center gap-1">
                   <Input type="date" aria-label="Custom start date" className="h-8 w-auto text-xs" value={custom.start} onChange={(e) => setCustom((c) => ({ ...c, start: e.target.value }))} />
-                  <span className="text-xs text-slate-400">to</span>
+                  <span className="text-xs text-fg-subtle">to</span>
                   <Input type="date" aria-label="Custom end date" className="h-8 w-auto text-xs" value={custom.end} onChange={(e) => setCustom((c) => ({ ...c, end: e.target.value }))} />
                 </span>}
               </>} />
@@ -558,10 +558,10 @@ function DashboardBody({ sites, alerts, jobs }: { sites: Site[]; alerts: any[]; 
         {qrm.data?.scheduled_audits?.length > 0 && (
           <Card title="Scheduled audits" actions={<Link to="/monitoring" className={linkClass}>Manage</Link>}>
             <ul className="grid gap-1 text-sm sm:grid-cols-2">{qrm.data.scheduled_audits.map((m: any) => <li key={m.id} className="flex justify-between gap-2"><span>{m.site} · every {m.interval_hours} h</span>
-              <span className="text-xs text-slate-500">{m.enabled ? `next ${m.next_run ? timeAgo(m.next_run).replace(" ago", "") : "soon"}` : "paused"}{m.last_status ? ` · last ${m.last_status}` : ""}</span></li>)}</ul>
+              <span className="text-xs text-fg-muted">{m.enabled ? `next ${m.next_run ? timeAgo(m.next_run).replace(" ago", "") : "soon"}` : "paused"}{m.last_status ? ` · last ${m.last_status}` : ""}</span></li>)}</ul>
           </Card>
         )}
-        <p className="flex items-center gap-1.5 text-[11px] text-slate-400"><Sparkles className="h-3 w-3" />All figures come from your crawls, Search Console, Google Analytics and PageSpeed tests. Nothing is estimated unless labelled.</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle"><Sparkles className="h-3 w-3" />All figures come from your crawls, Search Console, Google Analytics and PageSpeed tests. Nothing is estimated unless labelled.</p>
       </div>
     </>
   );

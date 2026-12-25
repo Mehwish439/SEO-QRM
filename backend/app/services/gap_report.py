@@ -19,7 +19,9 @@ from sqlalchemy.orm import Session
 
 from ..audit.schema_validator import all_types
 from ..models import Crawl, Page, Site
+from ..serp import insight
 from ..text import content_tokens, is_question, stem
+from . import geo_data
 from .competitors import active_competitors, latest_crawl
 
 MATCH = 0.34  # title/H1 similarity above which a competitor page is "about the same thing" as one of ours
@@ -28,6 +30,19 @@ MIN_WORDS = 150
 MAX_PAGES = 1500
 SKIP_PATH = re.compile(r"/(privacy|terms|cookie|legal|disclaimer|accessibility|login|log-in|sign-?in|sign-?up|register|cart|checkout|account|"
                        r"wp-admin|wp-login|feed|tag|tags|author|search|sitemap|thank-?you|404)(/|$)|/page/\d+/?$", re.I)
+
+
+def _place_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+_NOT_PLACES = {"", "mobile"}  # place names that are also everyday words at the end of a slug ("/web-design-mobile/")
+# Every state, province and city the platform knows (all markets alike, never one project's), as URL slugs: "/web-design-toronto/",
+# "/seo-lahore/" and "/plumber-st-louis-mo/" are location-targeted pages. A trailing two-letter region code is allowed after the place.
+_PLACE_SLUGS = sorted(({_place_slug(n) for regs in geo_data.REGIONS.values() for n in regs.values()}
+                      | {_place_slug(c) for regs in geo_data.CITIES.values() for cs in regs.values() for c in cs}
+                      | {_place_slug(c) for c in insight.CITIES}) - _NOT_PLACES, key=len, reverse=True)
+LOCATION_SLUG = r"-(" + "|".join(re.escape(p) for p in _PLACE_SLUGS) + r")(-[a-z]{2})?$"
 # Page types are recognised from whole URL path segments (e.g. /pricing/), so a blog post whose slug merely mentions "cost" is not a pricing page.
 PAGE_TYPES: list[tuple[str, str, re.Pattern]] = [
     ("pricing", "Pricing / packages page", re.compile(r"^(pricing|prices|packages|plans|rates)$")),
@@ -36,7 +51,7 @@ PAGE_TYPES: list[tuple[str, str, re.Pattern]] = [
     ("faq", "FAQ page", re.compile(r"^(faqs?|frequently-asked-questions)$")),
     ("about", "About / team page", re.compile(r"^(about|about-us|team|our-team|our-story|who-we-are|leadership)$")),
     ("blog", "Blog / resources", re.compile(r"^(blog|resources|insights|articles|news|guides)$")),
-    ("locations", "Location-targeted pages (city or state in the URL)", re.compile(r"^(locations?|service-areas?|areas-we-serve)$|-(il|illinois|chicago)$")),
+    ("locations", "Location-targeted pages (city or state in the URL)", re.compile(r"^(locations?|service-areas?|areas-we-serve)$|" + LOCATION_SLUG)),
     ("industries", "Industry pages", re.compile(r"^(industries|industry|sectors|who-we-serve)$")),
     ("process", "Process / how-we-work page", re.compile(r"^(process|our-process|how-we-work|approach|our-approach)$")),
     ("careers", "Careers page", re.compile(r"^(careers?|jobs|join-us|join-our-team)$")),

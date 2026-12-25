@@ -36,11 +36,7 @@ const report = {
   gaps: [{ id: "g1", type: "keyword", service: "Web Design", keyword: "web design in springfield", competitor: { id: 1, name: "Rival Studio", domain: "rival.test" },
     competitor_url: "https://rival.test/web/", competitor_page: "Web Design | Rival", your_page: "https://demo.test/web/", difference: "Rival Studio is #2; your site is not in the top 3.",
     evidence: ["searxng search sample, US, observed 2026-12-18"], why: "Customers see them, not you.", action: "Strengthen https://demo.test/web/", data_kind: "serp_observed", location: "springfield" }],
-  recommendations: [{ id: "ci:1", title: "Improve a page for “web design in springfield” (Web Design)", service: "Web Design", keyword: "web design in springfield", location: "springfield",
-    your_url: "https://demo.test/web/", competitor: "Rival Studio", competitor_url: "https://rival.test/web/", difference: "Rival Studio is #2; your site is not in the top 3.",
-    evidence: ["searxng search sample"], why: "Customers see them, not you.", action: "Strengthen the page", content_changes: ["Cover what the ranking page covers"],
-    title_meta: "Include the keyword in the title.", priority: "medium", impact: { value: "medium", data_kind: "estimated", note: "Estimate, not a forecast." },
-    confidence: "medium", difficulty: "moderate", effort: "medium", measurement: "Compare the next observation.", data_kinds: ["serp_observed"] }],
+  recommendations_note: "Competitor intelligence does not write recommendations from templates. Its gaps and comparisons are evidence for AI Recommendations.",
   expansion: [{ id: "e1", topic: "Video Production", competitors: ["Rival Studio"], pages: ["https://rival.test/video/"], note: "Not one of your verified services." }],
   meta: { skipped_unverified_service: 2, verified_services: 1 }, content_gaps: { available: true, reason: null },
   sources: { search: { provider: "searxng", available: true }, search_console: { available: false }, crawls: { you: true, competitors_crawled: 0 },
@@ -80,8 +76,8 @@ describe("Competitor Intelligence dashboard", () => {
     expect(within(tr).getByText(/Rival Studio #2 \(was #4\)/)).toBeInTheDocument();
     expect(within(tr).getByText("Not available")).toBeInTheDocument(); // no Search Console data is not 0
     fireEvent.click(screen.getByRole("tab", { name: /Recommendations/ }));
-    expect(screen.getByText(/2 gap\(s\) concern services that are detected but not verified/)).toBeInTheDocument();
-    expect(screen.getByText("Include the keyword in the title.")).toBeInTheDocument();
+    expect(screen.getByTestId("ci-ai-note")).toHaveTextContent("does not write recommendations from templates");
+    expect(screen.queryByText("Include the keyword in the title.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /Business expansion/ }));
     expect(screen.getByText("Video Production")).toBeInTheDocument();
   });
@@ -101,13 +97,13 @@ describe("Competitor Intelligence dashboard", () => {
       .toEqual(["web design in springfield"]);
   });
 
-  it("saves recommendations to the workflow only when asked", async () => {
-    const calls = server({ "POST /api/sites/7/competitor-intelligence/recommendations": () => json({ saved: { created: 1 }, recommendations: 1 }) });
+  it("writes no template recommendations and links to AI Recommendations", async () => {
+    const calls = server();
     wrap(<CompetitorIntel siteId={7} />);
     await screen.findByText(/Competitors per verified service/);
+    expect(screen.queryByRole("button", { name: "Save recommendations" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "AI Recommendations" })).toHaveAttribute("href", "/recommendations");
     expect(calls.some((c) => c.method === "POST")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Save recommendations" }));
-    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/competitor-intelligence/recommendations"))).toBe(true));
   });
 });
 

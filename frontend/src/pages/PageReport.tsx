@@ -65,7 +65,7 @@ export default function PageReport() {
   const Draft = ({ element }: { element: string }) => {
     const c = latest(element);
     return c ? <div className="mt-2 rounded-lg border border-purple-200 p-3 dark:border-purple-900">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
         <span>Draft #{c.id} · {c.source === "ai" ? "AI-written, review it" : c.source === "rule" ? "built from the page data" : "by you"}</span>
         <span className="flex items-center gap-2"><ChangeStatusBadge status={c.status} /><Button size="sm" onClick={() => setOpen(c.id)}>Review, edit, approve</Button></span></div>
       {(c.checks?.numbers_to_verify.length || c.checks?.names_to_verify.length) ? <Notice tone="warn">Check before publishing: these are not in your page's data
@@ -78,7 +78,7 @@ export default function PageReport() {
   const sc = r?.search_console;
   return (
     <>
-      <PageHeader icon={<FileTextIcon />} title="Page report" description="What the page contains now, the exact searches it is shown for, and the changes to make: each one drafted for your review, nothing published." />
+      <PageHeader icon={<FileTextIcon />} title="Page report" description="What the page contains, the searches it appears for, and changes drafted for your review." />
       <Card>
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); setParams(draftUrl ? { url: draftUrl, ...(recId ? { rec: recId } : {}) } : {}); }}>
           <Input className="min-w-[18rem] flex-1" aria-label="Page URL" placeholder={`${site.url.replace(/\/$/, "")}/a-page/`} value={draftUrl} onChange={(e) => setDraftUrl(e.target.value)} />
@@ -92,7 +92,7 @@ export default function PageReport() {
       {r && !r.available && <Notice tone="warn">{r.message}</Notice>}
       {r?.available && (
         <div className="mt-4 space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-sm"><Url href={r.url} /><a href={r.url} target="_blank" rel="noreferrer" className="text-slate-500" aria-label="Open page"><ExternalLink className="h-4 w-4" /></a>
+          <div className="flex flex-wrap items-center gap-2 text-sm"><Url href={r.url} /><a href={r.url} target="_blank" rel="noreferrer" className="text-fg-muted" aria-label="Open page"><ExternalLink className="h-4 w-4" /></a>
             <Badge>{r.page.source === "live" ? "read live just now" : "from the latest crawl"}</Badge>
             {r.recommendation && <Badge tone="blue" title={r.recommendation.title}>for recommendation #{r.recommendation.id}</Badge>}</div>
           {r.live_error && <Notice tone="warn">{r.live_error}</Notice>}
@@ -110,12 +110,12 @@ export default function PageReport() {
 
           <Card title="A. Current page analysis" description="Each element checked against the page's own Search Console queries. Status is measured; suggestions below are drafts.">
             <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-              <thead className="text-xs text-slate-500"><tr><th className="p-2">Element</th><th className="p-2">Current</th><th className="p-2">Status</th><th className="p-2">What to do and why</th></tr></thead>
-              <tbody>{r.checks.map((c) => <tr key={c.element} className="border-t border-slate-100 align-top dark:border-slate-800">
+              <thead className="text-xs text-fg-muted"><tr><th className="p-2">Element</th><th className="p-2">Current</th><th className="p-2">Status</th><th className="p-2">What to do and why</th></tr></thead>
+              <tbody>{r.checks.map((c) => <tr key={c.element} className="border-t border-line align-top">
                 <td className="p-2 font-medium">{c.label}</td>
                 <td className="max-w-xs break-words p-2 text-xs">{c.current}</td>
                 <td className="p-2"><Badge tone={CHECK_TONE[c.status][0]}>{CHECK_TONE[c.status][1]}</Badge></td>
-                <td className="p-2 text-xs">{c.finding}{c.evidence && <div className="mt-0.5 text-slate-500">Evidence: {c.evidence}</div>}</td></tr>)}</tbody></table></div>
+                <td className="p-2 text-xs">{c.finding}{c.evidence && <div className="mt-0.5 text-fg-muted">Evidence: {c.evidence}</div>}</td></tr>)}</tbody></table></div>
           </Card>
 
           <Card title="B. Title, meta description and H1" description="Current value next to the latest draft. Drafts use the page's text and its top Search Console query.">
@@ -128,28 +128,28 @@ export default function PageReport() {
                     <GenButton element={el} label={c ? "Generate again" : undefined} /></span></div>
                 <BeforeAfter rows={[{ current: cur ?? "(missing)", suggested: c?.proposed_value ?? null }]} suggestedLabel={c ? "Suggested (AI draft)" : "Suggested"}
                   missingSuggestion={`Not drafted yet: use “Generate ${GEN_LABEL[el]}”`} />
-                {el === "intro" && <p className="mt-1 text-xs text-slate-500">Current introduction from the {r.page.intro_source}.</p>}
+                {el === "intro" && <p className="mt-1 text-xs text-fg-muted">Current introduction from the {r.page.intro_source}.</p>}
                 {genError(el)}</div>;
             })}</div>
           </Card>
 
           <Card title="Search Console: queries for this exact page" description={sc?.available ? `${sc.start} to ${sc.end}. ${sc.note}` : undefined}>
-            {!sc?.available ? <p className="text-sm text-slate-500">{sc?.message}</p> : !sc.queries?.length ? <p className="text-sm text-slate-500">{sc.message}</p> : (
+            {!sc?.available ? <p className="text-sm text-fg-muted">{sc?.message}</p> : !sc.queries?.length ? <p className="text-sm text-fg-muted">{sc.message}</p> : (
               <div className="overflow-x-auto"><table className="w-full text-left text-xs">
-                <thead className="text-slate-500"><tr><th className="p-1.5">Query</th><th className="p-1.5">Intent (estimate)</th><th className="p-1.5 text-right">Impr.</th><th className="p-1.5 text-right">Clicks</th>
+                <thead className="text-fg-muted"><tr><th className="p-1.5">Query</th><th className="p-1.5">Intent (estimate)</th><th className="p-1.5 text-right">Impr.</th><th className="p-1.5 text-right">Clicks</th>
                   <th className="p-1.5 text-right">CTR</th><th className="p-1.5 text-right">Position</th><th className="p-1.5">On the page?</th><th className="p-1.5">Also shown in Google</th></tr></thead>
                 <tbody>{sc.queries.slice(0, 30).map((x) => { const cv = r.coverage.find((c) => c.query === x.query); return (
-                  <tr key={x.query} className="border-t border-slate-100 align-top dark:border-slate-800">
+                  <tr key={x.query} className="border-t border-line align-top">
                     <td className="p-1.5 font-medium">{x.query}</td><td className="p-1.5">{x.intent}</td><td className="p-1.5 text-right">{fmt(x.impressions)}</td>
                     <td className="p-1.5 text-right">{fmt(x.clicks)}</td><td className="p-1.5 text-right">{x.ctr != null ? `${x.ctr}%` : NA}</td><td className="p-1.5 text-right">{fmt(x.position, 1)}</td>
                     <td className="p-1.5">{!cv ? NA : cv.on_page ? (cv.in_headings ? <Badge tone="green">in a heading</Badge> : <Badge>in the text</Badge>) : <Badge tone="amber">missing: {cv.missing_words.join(", ")}</Badge>}</td>
                     <td className="p-1.5">{x.also_shown.length ? x.also_shown.map((o) => <div key={o.page} title="Several of your pages are shown for this query (possible cannibalisation)"><Url href={o.page} /> ({o.impressions})</div>) : "—"}</td></tr>); })}</tbody></table></div>)}
             {sc?.keywords && <Details className="mt-3" summary="Keyword group of the recommendation: exact vs cluster vs page impressions">
-              <p className="mb-2 text-xs text-slate-500">{sc.keywords.note}</p>
+              <p className="mb-2 text-xs text-fg-muted">{sc.keywords.note}</p>
               <StatStrip items={[{ label: "Cluster, this page", value: fmt(sc.keywords.cluster_impressions_this_page) }, { label: "Cluster, all pages", value: fmt(sc.keywords.cluster_impressions_all_pages) },
                 { label: "Page, all queries", value: fmt(sc.keywords.page_impressions_all_queries) }]} />
-              <table className="mt-2 w-full text-left text-xs"><thead className="text-slate-500"><tr><th className="p-1">Exact keyword</th><th className="p-1 text-right">Impr. this page</th><th className="p-1 text-right">Position</th><th className="p-1 text-right">Impr. all pages</th><th className="p-1">Ranking page(s)</th></tr></thead>
-                <tbody>{sc.keywords.exact.map((e) => <tr key={e.keyword} className="border-t border-slate-100 dark:border-slate-800"><td className="p-1">{e.keyword}</td>
+              <table className="mt-2 w-full text-left text-xs"><thead className="text-fg-muted"><tr><th className="p-1">Exact keyword</th><th className="p-1 text-right">Impr. this page</th><th className="p-1 text-right">Position</th><th className="p-1 text-right">Impr. all pages</th><th className="p-1">Ranking page(s)</th></tr></thead>
+                <tbody>{sc.keywords.exact.map((e) => <tr key={e.keyword} className="border-t border-line"><td className="p-1">{e.keyword}</td>
                   <td className="p-1 text-right">{fmt(e.impressions_this_page)}</td><td className="p-1 text-right">{fmt(e.position_this_page, 1)}</td><td className="p-1 text-right">{fmt(e.impressions_all_pages)}</td>
                   <td className="p-1">{e.ranking_pages ? e.ranking_pages.map((p) => <div key={p}><Url href={p} /></div>) : "Ranking page not identified (no impressions in this period)"}</td></tr>)}</tbody></table>
             </Details>}
@@ -159,8 +159,8 @@ export default function PageReport() {
 
           <Card title="C. Content: sections to add or expand" description="Drafted from the page's own text and the searches it does not answer yet. Each section says exactly where it goes."
             actions={<GenButton element="sections" label={latest("sections") ? "Generate again" : "Generate sections"} />}>
-            <div className="text-xs text-slate-500">Current outline ({r.page.headings.length} content headings{r.page.template_headings_hidden ? `; ${r.page.template_headings_hidden} site-wide template headings hidden` : ""}):</div>
-            <ol className="mt-1 list-decimal pl-5 text-sm">{r.page.headings.map((h, i) => <li key={i} className={h.level === 3 ? "ml-4 text-slate-600" : ""}>{h.text}</li>)}</ol>
+            <div className="text-xs text-fg-muted">Current outline ({r.page.headings.length} content headings{r.page.template_headings_hidden ? `; ${r.page.template_headings_hidden} site-wide template headings hidden` : ""}):</div>
+            <ol className="mt-1 list-decimal pl-5 text-sm">{r.page.headings.map((h, i) => <li key={i} className={h.level === 3 ? "ml-4 text-fg-muted" : ""}>{h.text}</li>)}</ol>
             {genError("sections")}<Draft element="sections" />
             <div className="mt-3 flex flex-wrap gap-2"><GenButton element="faq" label={latest("faq") ? "Generate FAQ again" : "Generate FAQ"} /></div>
             {genError("faq")}<Draft element="faq" />
@@ -169,19 +169,19 @@ export default function PageReport() {
           <Card title="D. Calls to action" description="Exact wording and placement. No invented testimonials, ratings, guarantees or results."
             actions={<GenButton element="cta" label={latest("cta") ? "Generate again" : "Suggest CTAs"} />}>
             {r.page.ctas.length ? <ul className="text-sm">{r.page.ctas.map((c, i) => <li key={i}>“{c.text}” → <Url href={c.destination} /></li>)}</ul>
-              : <p className="text-sm text-slate-500">No contact, quote or booking link found on this page.</p>}
+              : <p className="text-sm text-fg-muted">No contact, quote or booking link found on this page.</p>}
             {genError("cta")}<Draft element="cta" />
           </Card>
 
           <Card title="E. Internal links" description="Pages of your site (from the crawl) that mention this page's topic but do not link to it yet."
             actions={<GenButton element="internal_links" label="Create link changes" />}>
-            <p className="mb-2 text-xs text-slate-500">{fmt(r.page.internal_links_in_count)} page(s) link here; this page links to {fmt(r.page.internal_links_out_count)} internal page(s). “Create link changes” re-reads the source pages live and saves each link as a suggested change.</p>
+            <p className="mb-2 text-xs text-fg-muted">{fmt(r.page.internal_links_in_count)} page(s) link here; this page links to {fmt(r.page.internal_links_out_count)} internal page(s). “Create link changes” re-reads the source pages live and saves each link as a suggested change.</p>
             {r.link_opportunities.length ? <div className="overflow-x-auto"><table className="w-full text-left text-xs">
-              <thead className="text-slate-500"><tr><th className="p-1.5">Source page</th><th className="p-1.5">Where (text on that page)</th><th className="p-1.5">Anchor</th><th className="p-1.5">Destination</th><th className="p-1.5">Why</th></tr></thead>
-              <tbody>{r.link_opportunities.map((o) => <tr key={o.source_url} className="border-t border-slate-100 align-top dark:border-slate-800">
+              <thead className="text-fg-muted"><tr><th className="p-1.5">Source page</th><th className="p-1.5">Where (text on that page)</th><th className="p-1.5">Anchor</th><th className="p-1.5">Destination</th><th className="p-1.5">Why</th></tr></thead>
+              <tbody>{r.link_opportunities.map((o) => <tr key={o.source_url} className="border-t border-line align-top">
                 <td className="p-1.5"><Url href={o.source_url} /></td><td className="max-w-xs p-1.5 italic">{o.placement}</td><td className="p-1.5 font-medium">{o.anchor}</td>
                 <td className="p-1.5"><Url href={o.destination} /></td><td className="p-1.5">{o.reason}</td></tr>)}</tbody></table></div>
-              : <p className="text-sm text-slate-500">No unlinked mentions of this page's queries, H1 or title were found on other crawled pages.</p>}
+              : <p className="text-sm text-fg-muted">No unlinked mentions of this page's queries, H1 or title were found on other crawled pages.</p>}
             {genError("internal_links")}
           </Card>
 
@@ -189,23 +189,23 @@ export default function PageReport() {
             <div className="grid gap-4 md:grid-cols-2">
               <div><div className="mb-1 text-sm font-medium">Images ({r.page.images.length})</div>
                 {r.page.images.filter((i) => !i.template && !(i.alt ?? "").trim()).length ? <ul className="space-y-1 text-xs">{r.page.images.filter((i) => !i.template && !(i.alt ?? "").trim()).map((i) => <li key={i.src} className="break-all">
-                  <span className="font-mono">{i.src}</span> <Badge tone="amber">no alt text</Badge></li>)}</ul> : <p className="text-xs text-slate-500">Every content image has alt text.</p>}
-                <p className="mt-1 text-xs text-slate-500">Alt text must describe what the image actually shows; the platform cannot see images, so it does not write alt text for existing ones.</p></div>
+                  <span className="font-mono">{i.src}</span> <Badge tone="amber">no alt text</Badge></li>)}</ul> : <p className="text-xs text-fg-muted">Every content image has alt text.</p>}
+                <p className="mt-1 text-xs text-fg-muted">Alt text must describe what the image actually shows; the platform cannot see images, so it does not write alt text for existing ones.</p></div>
               <div><div className="mb-1 text-sm font-medium">Structured data on the page</div>
-                <div className="flex flex-wrap gap-1">{r.page.schema_types.length ? r.page.schema_types.map((t) => <Badge key={t}>{t}</Badge>) : <span className="text-xs text-slate-500">None found</span>}</div>
-                {r.schema_suggestions.map((s) => <div key={s.type} className="mt-2 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
+                <div className="flex flex-wrap gap-1">{r.page.schema_types.length ? r.page.schema_types.map((t) => <Badge key={t}>{t}</Badge>) : <span className="text-xs text-fg-muted">None found</span>}</div>
+                {r.schema_suggestions.map((s) => <div key={s.type} className="mt-2 rounded-lg border border-line p-2 text-xs">
                   <div className="flex items-center justify-between gap-2"><b>{s.type}</b>{["Service", "BreadcrumbList"].includes(s.type) && <GenButton element="schema" schema_type={s.type} label="Build JSON-LD" />}</div>
-                  <p className="mt-1">{s.why}</p><p className="mt-1 text-slate-500">Required: {s.required.join("; ")}</p></div>)}
+                  <p className="mt-1">{s.why}</p><p className="mt-1 text-fg-muted">Required: {s.required.join("; ")}</p></div>)}
                 {genError("schema")}<Draft element="schema" />
               </div>
             </div>
           </Card>
 
           {r.changes.length > 0 && <Card title="Drafts for this page" description="Approve, edit or reject each one. Approved changes are published by you; a later crawl verifies them.">
-            <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">{r.changes.map((c) => <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-              <span>#{c.id} · {c.element.replace("_", " ")} <span className="text-xs text-slate-500">({new Date(c.created_at).toLocaleDateString()})</span></span>
+            <ul className="divide-y divide-line text-sm">{r.changes.map((c) => <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+              <span>#{c.id} · {c.element.replace("_", " ")} <span className="text-xs text-fg-muted">({new Date(c.created_at).toLocaleDateString()})</span></span>
               <span className="flex items-center gap-2"><ChangeStatusBadge status={c.status} /><Button size="sm" onClick={() => setOpen(c.id)}>Open</Button></span></li>)}</ul>
-            <p className="mt-2 text-xs text-slate-500">All changes: <Link className="underline" to="/changes">Changes</Link></p>
+            <p className="mt-2 text-xs text-fg-muted">All changes: <Link className="underline" to="/changes">Changes</Link></p>
           </Card>}
         </div>)}
       {gen.isSuccess && <Notice tone="success">Saved as a suggested change. Nothing has been changed on your website.</Notice>}

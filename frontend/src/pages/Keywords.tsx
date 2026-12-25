@@ -19,19 +19,19 @@ const TYPES = ["question", "comparison", "preposition", "long-tail", "suggestion
 const PER_PAGE = 100;
 
 function IntentBadge({ intent, confidence }: { intent: string | null | undefined; confidence?: number | null }) {
-  if (!intent) return <span className="text-slate-400">–</span>;
+  if (!intent) return <span className="text-fg-subtle">–</span>;
   return (
     <span className="inline-flex items-center gap-1.5">
       <Badge tone={INTENT_TONE[intent] ?? "gray"} title="Rule-based estimate">{intent}</Badge>
       {confidence !== undefined && confidence !== null && (
-        <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400" title="Rough confidence of the rule-based estimate">{Math.round(confidence * 100)}%</span>
+        <span className="text-xs tabular-nums text-fg-muted" title="Rough confidence of the rule-based estimate">{Math.round(confidence * 100)}%</span>
       )}
     </span>
   );
 }
 
 function Chip({ children }: { children: React.ReactNode }) {
-  return <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">{children}</span>;
+  return <span className="inline-flex items-center rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-xs text-fg">{children}</span>;
 }
 
 function RowCheck({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -73,9 +73,9 @@ function ClusterGrid({ clusters }: { clusters: any[] }) {
         const kws: string[] = c.keywords ?? [];
         const shown = showAll[key] ? kws : kws.slice(0, 12);
         return (
-          <div key={key} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div key={key} className="rounded-xl border border-line bg-surface p-3 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-slate-100">{c.label}</h3>
+              <h3 className="min-w-0 break-words text-sm font-semibold text-fg">{c.label}</h3>
               <div className="flex items-center gap-1.5">
                 <Badge>{c.size} keyword{c.size === 1 ? "" : "s"}</Badge>
                 <IntentBadge intent={c.dominant_intent} />
@@ -153,7 +153,7 @@ function ResearchTab() {
   const columns: Column<any>[] = [
     { key: "sel", width: "32px", header: <RowCheck label="Select all visible keywords" checked={allVisibleSelected} onChange={toggleAll} />,
       render: (k) => <RowCheck label={`Select ${k.keyword}`} checked={selected.has(k.keyword)} onChange={(v) => toggle(k.keyword, v)} /> },
-    { key: "keyword", header: "Keyword", render: (k) => <span className="font-medium text-slate-900 dark:text-slate-100">{k.keyword}</span> },
+    { key: "keyword", header: "Keyword", render: (k) => <span className="font-medium text-fg">{k.keyword}</span> },
     { key: "type", header: "Type", render: (k) => <Badge tone={k.type === "question" ? "blue" : "gray"}>{k.type}</Badge> },
     { key: "intent", header: <span className="inline-flex items-center gap-1.5">Intent <DataBadge kind="estimated" /></span>,
       render: (k) => <IntentBadge intent={k.intent} confidence={k.intent_confidence} /> },
@@ -187,7 +187,7 @@ function ResearchTab() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Sources</span>
+              <span className="text-xs font-medium text-fg-muted">Sources</span>
               <Checkbox label="Google" checked={sources.google} onChange={(v) => setSources((s) => ({ ...s, google: v }))} />
               <Checkbox label="Bing" checked={sources.bing} onChange={(v) => setSources((s) => ({ ...s, bing: v }))} />
               <Checkbox label="DuckDuckGo" checked={sources.duckduckgo} onChange={(v) => setSources((s) => ({ ...s, duckduckgo: v }))} />
@@ -225,7 +225,7 @@ function ResearchTab() {
             title={<span className="inline-flex gap-1">
               {(["keywords", "clusters"] as const).map((v) => (
                 <button key={v} onClick={() => setView(v)} aria-pressed={view === v}
-                  className={`rounded-md px-2 py-1 text-xs font-medium ${view === v ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}>
+                  className={`rounded-md px-2 py-1 text-xs font-medium ${view === v ? "bg-brand-600 text-white" : "text-fg-muted hover:bg-surface-3"}`}>
                   {v === "keywords" ? `Keywords (${all.length})` : `Clusters (${(result.clusters ?? []).length})`}
                 </button>
               ))}
@@ -246,7 +246,7 @@ function ResearchTab() {
             ) : undefined}>
             {view === "keywords" ? (
               <>
-                <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3 dark:border-slate-800">
+                <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
                   <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Filter keywords…" />
                   <Select className="w-auto" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Filter by type">
                     <option value="">All types</option>
@@ -256,7 +256,7 @@ function ResearchTab() {
                     <option value="">All intents</option>
                     {INTENTS.map((t) => <option key={t} value={t}>{t}</option>)}
                   </Select>
-                  {!site && <span className="text-xs text-slate-500 dark:text-slate-400">Add a website to save keywords.</span>}
+                  {!site && <span className="text-xs text-fg-muted">Add a website to save keywords.</span>}
                 </div>
                 {save.error && <div className="p-3"><ErrorBox error={save.error} /></div>}
                 {save.data && <div className="p-3"><Notice tone="success">{save.data.added} new keyword{save.data.added === 1 ? "" : "s"} saved to {site?.name}. The site now has {save.data.total} saved keywords.</Notice></div>}
@@ -319,12 +319,12 @@ function SavedTab() {
   const toggle = (id: number, on: boolean) => setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
   const manualList = parseLines(manual);
   const legend = (list.data?.legend ?? {}) as Record<string, string>;
-  const dash = <span className="text-slate-400">–</span>;
+  const dash = <span className="text-fg-subtle">–</span>;
 
   const columns: Column<any>[] = [
     { key: "sel", width: "32px", header: <RowCheck label="Select all" checked={allSelected} onChange={(on) => setSelected(on ? new Set(visible.map((k) => k.id)) : new Set())} />,
       render: (k) => <RowCheck label={`Select ${k.keyword}`} checked={selected.has(k.id)} onChange={(v) => toggle(k.id, v)} /> },
-    { key: "keyword", header: "Keyword", render: (k) => <span className="font-medium text-slate-900 dark:text-slate-100">{k.keyword}</span> },
+    { key: "keyword", header: "Keyword", render: (k) => <span className="font-medium text-fg">{k.keyword}</span> },
     { key: "cluster", header: "Cluster", tooltip: "Lexical cluster label, recomputed whenever keywords are added", render: (k) => (k.cluster ? <Chip>{k.cluster}</Chip> : dash) },
     { key: "intent", header: <span className="inline-flex items-center gap-1.5">Intent <DataBadge kind="estimated" /></span>, render: (k) => <IntentBadge intent={k.intent} /> },
     { key: "clicks", header: <span className="inline-flex items-center gap-1.5">Clicks <DataBadge kind="measured" /></span>, align: "right", render: (k) => (k.gsc ? fmtInt(k.gsc.clicks) : dash) },
@@ -362,7 +362,7 @@ function SavedTab() {
           ]} />
         </>}>
         {adding && (
-          <div className="space-y-2 border-b border-slate-100 p-3 dark:border-slate-800">
+          <div className="space-y-2 border-b border-line p-3">
             <Field label="Keywords, one per line" hint={`${manualList.length} keyword${manualList.length === 1 ? "" : "s"} (max 2,000 per batch). Duplicates are skipped.`}>
               <Textarea rows={5} value={manual} onChange={(e) => setManual(e.target.value)} placeholder={"ergonomic office chair\nbest standing desk for small spaces"} />
             </Field>
@@ -381,7 +381,7 @@ function SavedTab() {
             {importCsv.data && <Notice tone="success">Import finished: {importCsv.data.added} added, {importCsv.data.updated} updated with imported metrics.</Notice>}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-3 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
           <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Filter by keyword or cluster…" />
           <Button size="sm" variant="danger" icon={<Trash2 className="h-3.5 w-3.5" />} disabled={!selected.size} loading={remove.isPending}
             onClick={() => remove.mutate(Array.from(selected))}>Delete selected{selected.size ? ` (${selected.size})` : ""}</Button>
@@ -424,21 +424,21 @@ function MappingTab() {
   }
 
   const columns: Column<any>[] = [
-    { key: "keyword", header: "Keyword", render: (i) => <span className="font-medium text-slate-900 dark:text-slate-100">{i.keyword}</span> },
+    { key: "keyword", header: "Keyword", render: (i) => <span className="font-medium text-fg">{i.keyword}</span> },
     { key: "status", header: "Status", render: (i) => <Badge tone={tone[i.status] ?? "gray"}>{i.status}</Badge> },
     { key: "best", header: "Best matching page", render: (i) => i.best_page ? (
       <div className="max-w-md">
         <Url href={i.best_page.url} label={shortUrl(i.best_page.url, site.url)} />
-        <div className="text-xs text-slate-500 dark:text-slate-400">{i.best_page.title || "No title"} · relevance {fmtNum(i.best_page.score, 2)}</div>
+        <div className="text-xs text-fg-muted">{i.best_page.title || "No title"} · relevance {fmtNum(i.best_page.score, 2)}</div>
       </div>
-    ) : <span className="text-slate-400">No page reaches the relevance threshold</span> },
+    ) : <span className="text-fg-subtle">No page reaches the relevance threshold</span> },
     { key: "competing", header: "Competing pages", tooltip: "Other pages whose relevance is within 85% of the best page", render: (i) => (i.competing_pages ?? []).length ? (
       <ul className="max-w-md space-y-1">
         {i.competing_pages.map((c: any) => (
-          <li key={c.url}><Url href={c.url} label={shortUrl(c.url, site.url)} /> <span className="text-xs text-slate-500 dark:text-slate-400">({fmtNum(c.score, 2)})</span></li>
+          <li key={c.url}><Url href={c.url} label={shortUrl(c.url, site.url)} /> <span className="text-xs text-fg-muted">({fmtNum(c.score, 2)})</span></li>
         ))}
       </ul>
-    ) : <span className="text-slate-400">–</span> },
+    ) : <span className="text-fg-subtle">–</span> },
   ];
 
   return (

@@ -246,9 +246,13 @@ describe("Data source readiness", () => {
       : base(url, init)));
     mount(<AiKeywords />);
     expect(await screen.findByText("1 of 5 ready")).toBeInTheDocument();
-    expect(screen.getByText("! Temporarily unavailable")).toBeInTheDocument();
-    expect(screen.getByText("! Configured, not tested")).toBeInTheDocument();
-    expect(screen.getAllByText("! Failed").length).toBe(2);
+    const sources = within(screen.getByTestId("data-sources"));
+    expect(sources.getByText("Temporarily unavailable")).toBeInTheDocument();
+    expect(sources.getByText("Configured, not tested")).toBeInTheDocument();
+    expect(sources.getAllByText("Failed").length).toBe(2);
+    expect(sources.getAllByText("Available").length).toBe(1);
+    expect(screen.getByTestId("data-sources").firstElementChild?.textContent).not.toContain("Available");  // what needs attention comes first
+    expect(screen.getByTestId("sources-progress").textContent).toContain("1 / 5 ready");
     expect(screen.getByText("duckduckgo autocomplete: ConnectTimeout")).toBeInTheDocument();
     expect(screen.getByText(/last success 2026-12-19 06:00/)).toBeInTheDocument();
   });

@@ -43,10 +43,55 @@ def entry(key: str, name: str, state: str, detail: str, *, last_check=None, last
             "last_success": last_success, "last_data_at": last_data_at, "error": error, "action": action, "required": required}
 
 
-async def searxng_check(url: str, client: httpx.AsyncClient | None = None) -> dict:
-    """A real query against the project's SearXNG: {status: ok|empty|error, results, unresponsive: [engine: reason], error}."""
+async def searxng_ping(url: str, client: httpx.AsyncClient | None = None) -> dict:
+    """Is the SearXNG process up? Its /healthz answers "OK" without searching (no engine is asked). {reachable, http_status, ms, error}."""
+    from ..serp.analyzer import CONNECT_TIMEOUT
+
     own = client is None
-    client = client or httpx.AsyncClient(timeout=8)
+    client = client or httpx.AsyncClient(timeout=httpx.Timeout(CONNECT_TIMEOUT))  # liveness only: stays fast
+    t0 = asyncio.get_running_loop().time()
+    try:
+        r = await client.get(f"{url.rstrip('/')}/healthz")
+        ms = round((asyncio.get_running_loop().time() - t0) * 1000)
+        ok = r.status_code == 200 and r.text.strip().upper().startswith("OK")
+        return {"reachable": ok, "http_status": r.status_code, "ms": ms,
+                "error": None if ok else f"/healthz answered HTTP {r.status_code} (is this a SearXNG instance?)"}
+    except httpx.HTTPError as exc:
+        return {"reachable": False, "http_status": None, "ms": None, "error": f"{type(exc).__name__}: {str(exc)[:160] or 'no answer'}"}
+    finally:
+        if own:
+            await client.aclose()
+
+
+async def searxng_health(url: str, client: httpx.AsyncClient | None = None) -> dict:
+    """Liveness (/healthz) and a real JSON test search. status: ok | engines_blocked | empty | json_disabled | error | unreachable."""
+    if not url:
+        return {"status": "not_configured", "ping": None, "search": None, "detail": "No SearXNG URL is configured."}
+    ping = await searxng_ping(url, client)
+    if not ping["reachable"]:
+        return {"status": "unreachable", "ping": ping, "search": None,
+                "detail": f"SearXNG at {url} is not answering ({ping['error']}). Start it, then check again."}
+    chk = await searxng_check(url, client)
+    if chk["status"] == "ok":
+        status, detail = "ok", f"SearXNG answered a test search with {chk['results']} results."
+    elif chk["status"] == "empty":
+        status = "engines_blocked" if chk["unresponsive"] else "empty"
+        detail = ("SearXNG is running but its engines did not answer: " + "; ".join(chk["unresponsive"][:4])) if chk["unresponsive"] \
+            else "SearXNG is running but the test search returned no results."
+    elif chk["error"] == "HTTP 403":
+        status, detail = "json_disabled", "SearXNG refused the JSON format (HTTP 403): add json to search.formats in its settings.yml."
+    else:
+        status, detail = "error", f"SearXNG is running but the test search failed ({chk['error']})."
+    return {"status": status, "ping": ping, "search": chk, "detail": detail}
+
+
+async def searxng_check(url: str, client: httpx.AsyncClient | None = None) -> dict:
+    """A real query against the project's SearXNG: {status: ok|empty|error, results, unresponsive: [engine: reason], error}.
+    Waits as long as a real search may (SEARXNG_TIMEOUT), so a slow but working instance is not reported as failing."""
+    from ..serp.analyzer import search_timeout
+
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=search_timeout())
     try:
         r = await client.get(f"{url.rstrip('/')}/search", params={"q": TEST_QUERY, "format": "json"})
         if r.status_code != 200:

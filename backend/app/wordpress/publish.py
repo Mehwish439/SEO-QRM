@@ -307,6 +307,8 @@ async def run(op_id: int, *, audit_fn: AuditFn | None = None, client_factory=Non
         op = db.get(WpOperation, op_id)
         if op is None:
             return {"error": "operation not found"}
+        if op.kind not in ("publish", "rollback"):  # e.g. a Content Studio draft creation: never re-run as a publish or a rollback
+            return {"error": f"operation kind '{op.kind}' is not run by the publisher", "status": op.status}
         page_id = op.wp_page_id
     async with _lock(page_id):
         with session_scope() as db:

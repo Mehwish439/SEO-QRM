@@ -286,6 +286,16 @@ class Backlink(Base):
     http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     first_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_checked: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # 0014: provenance and attributes. All nullable: rows saved before 0014 keep their values and read as "not recorded".
+    import_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # the BacklinkImport that added the row
+    discovered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # the dataset's own date (e.g. GSC "Last crawled")
+    link_type: Mapped[str | None] = mapped_column(String(30), nullable=True)  # text|image|redirect|... as the dataset says
+    rel: Mapped[str | None] = mapped_column(String(60), nullable=True)  # rel tokens: "nofollow", "sponsored ugc", "" (= follow)
+    reported_status: Mapped[str | None] = mapped_column(String(40), nullable=True)  # the dataset's own status column, never ours
+    confidence: Mapped[str | None] = mapped_column(String(10), nullable=True)  # high|medium|low: how much the source can be trusted
+    source_title: Mapped[str | None] = mapped_column(String(500), nullable=True)  # title of the linking page when we fetched it
+    verified_live_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # last time QRM itself found the link on the page
+    reported_links: Mapped[int | None] = mapped_column(Integer, nullable=True)  # domain-level rows: links the dataset reports for the domain
 
 
 class Monitor(Base):
@@ -900,3 +910,148 @@ class SiteProfile(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     __table_args__ = (Index("ix_site_profiles_site_version", "site_id", "version", unique=True),)
+
+
+class SeoStrategy(Base):
+    """An AI-written SEO strategy (0013): the configured AI model's interpretation of one or more evidence-backed opportunities.
+
+    ``evidence`` is a snapshot of the measured facts the strategy cites (so it stays reviewable after the data changes); the
+    priority is QRM's transparent score of the cited opportunities (``priority_detail``), the model's own view is kept next to it
+    (``ai_priority``). ``status`` is the user's workflow state; nothing here publishes or executes anything."""
+
+    __tablename__ = "seo_strategies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # 0014: category-specific fields (link building)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(30), index=True)
+    objective: Mapped[str] = mapped_column(Text, default="")
+    problem: Mapped[str] = mapped_column(Text, default="")
+    evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)  # [{ref, text, source, opportunity_id}]
+    urls: Mapped[list[str]] = mapped_column(JSON, default=list)
+    keywords: Mapped[list[str]] = mapped_column(JSON, default=list)
+    actions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    dependencies: Mapped[list[str]] = mapped_column(JSON, default=list)
+    success_criteria: Mapped[list[str]] = mapped_column(JSON, default=list)
+    impact_direction: Mapped[str] = mapped_column(Text, default="")
+    difficulty: Mapped[str] = mapped_column(String(10), default="medium")  # low | medium | high
+    priority: Mapped[str] = mapped_column(String(10), default="medium", index=True)  # high | medium | low (QRM score, or the user's override)
+    priority_score: Mapped[int] = mapped_column(Integer, default=0)
+    priority_detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # {components, why, override?}
+    ai_priority: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    ai_priority_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    opportunity_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)  # successful | unsuccessful | needs_reassessment
+    notes: Mapped[str] = mapped_column(Text, default="")
+    edited: Mapped[bool] = mapped_column(Boolean, default=False)
+    ai_provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    ai_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    ai_run_uid: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    baseline: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)  # measured when implementation starts
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class SeoStrategyEvent(Base):
+    """One entry of a strategy's history (0013): creation, status changes, edits (field, before, after), notes, outcomes.
+    Append-only: entries are never changed or deleted by the application."""
+
+    __tablename__ = "seo_strategy_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    strategy_id: Mapped[int] = mapped_column(ForeignKey("seo_strategies.id", ondelete="CASCADE"), index=True)
+    site_id: Mapped[int] = mapped_column(Integer, index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(20))  # created | status | edit | note | outcome | baseline
+    from_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    changes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class BacklinkImport(Base):
+    """One committed backlink dataset import (0014): who imported which file, how it was read and what happened to every row.
+    Rows are never overwritten: a duplicate of an existing backlink is skipped and counted here."""
+
+    __tablename__ = "backlink_imports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider: Mapped[str] = mapped_column(String(30))  # gsc_export|csv
+    file_format: Mapped[str] = mapped_column(String(40))  # gsc_latest_links|gsc_top_linking_sites|gsc_top_linked_pages|gsc_top_linking_text|generic
+    filename: Mapped[str] = mapped_column(String(255), default="")
+    mapping: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # field -> column header
+    rows_total: Mapped[int] = mapped_column(Integer, default=0)
+    added: Mapped[int] = mapped_column(Integer, default=0)
+    duplicates: Mapped[int] = mapped_column(Integer, default=0)
+    invalid: Mapped[int] = mapped_column(Integer, default=0)
+    problems: Mapped[list[Any]] = mapped_column(JSON, default=list)  # first invalid / duplicate rows with their reason
+    aggregates: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # report-level data (GSC top linked pages, linking text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class LinkProspect(Base):
+    """A link-building prospect (0014): a website found as discovery evidence (SearXNG results, pages QRM fetched), never a confirmed
+    backlink. ``verification`` says what QRM actually checked; ``status`` is the user's outreach workflow state. Contact details are
+    only ever what a person typed in; nothing here sends a message."""
+
+    __tablename__ = "link_prospects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), index=True)
+    domain: Mapped[str] = mapped_column(String(255), index=True)
+    source_url: Mapped[str] = mapped_column(String(2048))
+    title: Mapped[str] = mapped_column(String(500), default="")
+    category: Mapped[str] = mapped_column(String(30), index=True)
+    origin: Mapped[str] = mapped_column(String(20), default="searxng")  # searxng|manual
+    evidence: Mapped[list[Any]] = mapped_column(JSON, default=list)  # [{kind, text, url, query, provider, at}]
+    relevance: Mapped[str] = mapped_column(Text, default="")
+    matched_terms: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    target_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    target_reason: Mapped[str] = mapped_column(Text, default="")
+    approach: Mapped[str] = mapped_column(Text, default="")
+    competitor_domains: Mapped[list[Any]] = mapped_column(JSON, default=list)  # verified competitors this site appears to link to
+    links_to_site: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # None = not checked
+    verification: Mapped[str] = mapped_column(String(30), default="search_result")  # search_result|page_checked|link_seen|unreachable
+    priority: Mapped[str] = mapped_column(String(10), default="low", index=True)
+    priority_score: Mapped[int] = mapped_column(Integer, default=0)
+    priority_detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    confidence: Mapped[str] = mapped_column(String(10), default="low")
+    effort: Mapped[str] = mapped_column(String(10), default="medium")
+    status: Mapped[str] = mapped_column(String(20), default="discovered", index=True)
+    contact_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    contact_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    contacted_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    follow_up_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    response_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    response_summary: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    backlink_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the Backlink recorded when the link was acquired
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    discovered_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    __table_args__ = (Index("ux_link_prospects_site_domain_category", "site_id", "domain", "category", unique=True),)
+
+
+class LinkProspectEvent(Base):
+    """Append-only history of a link prospect: discovery, status changes, edits, notes, acquired links."""
+
+    __tablename__ = "link_prospect_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    prospect_id: Mapped[int] = mapped_column(ForeignKey("link_prospects.id", ondelete="CASCADE"), index=True)
+    site_id: Mapped[int] = mapped_column(Integer, index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(20))  # discovered|rediscovered|status|edit|note|acquired
+    from_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    changes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

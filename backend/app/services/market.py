@@ -248,6 +248,42 @@ def country_verified(source: str | None) -> bool:
     return bool(source) and str(source).startswith(VERIFIED_COUNTRY_SOURCES)
 
 
+MISSING_TEXT = {
+    "missing": "No target market is saved for this project. Market-dependent research (search volumes, local competitor searches) "
+               "does not run for a guessed country. Save the country, and the region, cities or service areas you target, in AI Keywords > Market.",
+    "unverified": "The project's country is only a hint from the website (a detected address or the domain's country code), not a saved "
+                  "market. Confirm it by saving the target market in AI Keywords > Market.",
+}
+
+
+def market_status(country_source: str | None) -> str:
+    """confirmed: chosen for the run, saved by the owner, or the owner-verified address; unverified: a website hint (detected
+    address, country-code domain); missing: nothing at all (the country is a placeholder). IP address, server location and
+    <html lang> are never a source."""
+    if country_verified(country_source):
+        return "confirmed"
+    return "unverified" if str(country_source or "").startswith("unverified") else "missing"
+
+
+def readiness(db: Session, site: Site, profile: dict | None = None) -> dict:
+    """What this project's saved target market provides for research, and exactly what is missing."""
+    s = saved(db, site)
+    m = resolve(db, site, profile=profile)
+    places = m["places"]
+    missing = []
+    if m["status"] != "confirmed":
+        missing.append({"what": "Target market", "detail": m["missing"], "fix": "Open AI Keywords > Market and save the country.", "where": "market"})
+    if m["status"] == "confirmed" and not places and not s.get("location"):
+        missing.append({"what": "City, region or service areas (optional)",
+                        "detail": "Only a country is saved, so competitor searches are national, not local.",
+                        "fix": "Add the cities, region or service areas you serve in AI Keywords > Market.", "where": "market", "optional": True})
+    return {"status": m["status"], "country": m["country"] if m["status"] != "missing" else None,
+            "country_name": m["country_name"] if m["status"] != "missing" else None, "country_source": m["country_source"],
+            "region": m.get("region_name"), "cities": m["cities"], "service_areas": list(s.get("areas") or []), "places": places,
+            "label": m["label"] if m["status"] != "missing" else None, "saved_at": s.get("saved_at"),
+            "missing": missing, "ready": m["status"] == "confirmed"}
+
+
 def derive(db: Session, site: Site, profile: dict | None) -> dict:
     """Country and language from the project's own evidence, each with the evidence named."""
     langs = _page_langs(db, site)
@@ -298,16 +334,31 @@ def resolve(db: Session, site: Site, country: str | None = None, lang: str | Non
     if lang_id is None:
         ads_problem = (ads_problem + " " if ads_problem else "") + f"Google Ads has no built-in language code for '{lg}'."
     country_name = COUNTRY_NAMES.get(c, c.upper())
+    status = market_status(chosen["country_source"])
+    market_problem = None
+    if status != "confirmed":  # never fetch search volumes for a country nobody chose: the numbers would describe another market
+        why = ("No target market is saved for this project" if status == "missing" else
+               f"The country {country_name} is only a hint ({chosen['country_source']})")
+        market_problem = f"{why}, so search volumes were not requested for it. Save the project's target market in AI Keywords > Market."
     return {"country": c, "lang": lg, "country_name": country_name, "language_name": LANGUAGE_NAMES.get(lg, lg),
             "country_source": chosen["country_source"], "lang_source": chosen["lang_source"],
             "assumed": chosen["country_source"].startswith("assumed") or chosen["lang_source"].startswith("assumed"),
             "country_verified": country_verified(chosen["country_source"]), "areas": list(s.get("areas") or []),
+            "status": status, "missing": None if status == "confirmed" else MISSING_TEXT[status],
             "location": location, "places": places(profile, location, s.get("areas"), s),
             "region": s.get("region"), "region_name": geo_data.region_name(c, s.get("region")), "cities": list(s.get("cities") or []),
             "coverage": s.get("coverage"),
             "label": location["name"] if location else (market_label(c, s.get("region"), s.get("cities"), s.get("coverage")) or country_name),
             "short": location["short"] if location else c.upper(),
-            "ads": {"geo_ids": geo_ids, "lang_id": lang_id, "problem": ads_problem}, "saved": s}
+            "ads": {"geo_ids": geo_ids, "lang_id": lang_id, "problem": ads_problem}, "market_problem": market_problem, "saved": s}
+
+
+def cache_key(m: dict) -> str:
+    """Identity of a resolved market for search caches: country, region and target places, so two projects with different
+    markets never share a cached search answer. Empty for a country-level market (the country is already part of every cache key)."""
+    if not (m.get("region") or m.get("places")):
+        return ""
+    return "|".join([m.get("country") or "", (m.get("region") or "").upper(), ",".join(sorted(m.get("places") or []))])
 
 
 def ads_location(m: dict) -> dict:
@@ -434,5 +485,5 @@ def options() -> dict:
             "languages": [{"code": k, "name": v, "ads_language": k in keyword_data.LANG} for k, v in sorted(LANGUAGE_NAMES.items(), key=lambda kv: kv[1])]}
 
 
-__all__ = ["MarketError", "resolve", "save", "saved", "derive", "places", "ads_location", "ads_language", "options", "location_summary",
+__all__ = ["MarketError", "cache_key", "market_status", "readiness", "resolve", "save", "saved", "derive", "places", "ads_location", "ads_language", "options", "location_summary",
            "country_verified"]

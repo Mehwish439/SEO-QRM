@@ -32,9 +32,9 @@ from ..keywords import strategy as kw_strategy
 from ..models import GscRow, Issue, Job, Page, Site, User, utcnow
 from ..reports.exports import to_csv, to_xlsx
 from ..serp import analyzer as serp
+from ..services import business_model, site_profile, site_scope, trends_intel
 from ..services import competitors as comp_service
 from ..services import market as market_service
-from ..services import site_profile, site_scope, trends_intel
 from ..services.settings_store import get_private, get_setting, set_private
 from .deps import download, latest_crawl
 from .tools import Session, _gsc_metrics, current_user, get_db, get_site_for
@@ -166,7 +166,9 @@ async def google_ads_test(site_id: int, user: User = Depends(current_user), db: 
     prof = site_profile.current(db, site.id)
     mkt = market_service.resolve(db, site, profile=prof.profile if prof else None)
     loc, language = market_service.ads_location(mkt), market_service.ads_language(mkt)
-    out: dict = {"ok": False, "seeds": seeds, "api_version": creds.get("api_version"), "location": loc, "language": language}
+    out: dict = {"ok": False, "seeds": seeds, "api_version": creds.get("api_version"), "location": loc, "language": language,
+                 "market_note": (mkt["market_problem"].split(",")[0] + ": this only checks the Google Ads connection for "
+                                 f"{loc['name']}. Research runs request no volumes until the market is saved.") if mkt.get("market_problem") else None}
     if keyword_data.missing(creds):
         out["reason"] = "Google Ads is not set up. Missing: " + "; ".join(keyword_data.missing(creds)) + "."
         return out
@@ -393,13 +395,14 @@ RECOMMENDATIONS_NOTE = ("Keyword research no longer writes recommendations from 
 
 
 # ----------------------------------------------------------------------------- competitor discovery (shared by the research job and the refresh)
-DISCOVERY_METHOD = ("Two independent searches. Verified: the Business Profile's owner-verified services and verified target location. "
-                    "Provisional: services detected on your website (not yet verified) and the target market you saved; its results "
-                    "are marked provisional until you confirm them. A business is kept only when its own website shows it is a business, "
+DISCOVERY_METHOD = ("Searches for the services detected on your website (and reviewed by you) in the target market you saved; no Business "
+                    "Profile is needed. When a Business Profile with owner-verified services exists, those are searched too. Until you confirm "
+                    "the detected services, results are marked provisional. A business is kept only when its own website shows it is a business, "
                     "names your services in its titles, headings, links or descriptions, and serves your market. Directories, marketplaces "
                     "and list pages are used only to find names and are never counted as competitors; programming, news and informational "
                     "sites are never competitors. Search position alone never qualifies anyone.")
-PATH_LABEL = {"verified": "Verified profile (path A)", "provisional": "Website-detected services + saved market (path B)"}
+PATH_LABEL = {"verified": "Business Profile services (optional)", "provisional": "Website services + saved market"}
+STOP_KINDS = ("rate_limited", "suspended", "auth", "cooling_down", "config")  # the provider must not be asked again in this run
 
 
 def competitor_market(mkt: dict) -> dict:
@@ -428,23 +431,139 @@ def competitor_market(mkt: dict) -> dict:
     return out
 
 
+def run_complete(provider_status: dict | None) -> bool:
+    """Whether a discovery run may retire saved competitors it did not confirm: every search answered with usable results.
+    Engine-level partial answers (some SearXNG engines blocked by a CAPTCHA, timing out or failing to parse while the others
+    answered) do not make a search incomplete: those engines fail in every run, so counting them would freeze the saved list
+    for good. A failed search, or one with no usable results, still keeps earlier competitors as they are."""
+    ps = provider_status or {}
+    return not (ps.get("searches_failed") or ps.get("searches_empty"))
+
+
+MIN_RELEVANT_RESULTS = 3
+
+
+def relevant_results(results: list[dict], query: str, places: list[str] | tuple = ()) -> int:
+    """How many results mention what was searched for (title, snippet or address). Junk answers (unrelated pages) count zero."""
+    from ..serp import relevance
+
+    words = relevance.topic_words(query, tuple(places))
+    n = 0
+    for r in results:
+        text = f"{r.get('title') or ''} . {r.get('snippet') or ''} . {urlsplit(r.get('url') or '').path.replace('-', ' ')} . {r.get('domain') or ''}"
+        share = relevance.topic_share(words, text)[0]
+        n += share is None or share >= 0.5
+    return n
+
+
+async def search_with_fallback(cfg: dict, query: str, country: str, lang: str, places: list[str] | tuple = (), state: dict | None = None) -> dict:
+    """One search. When SearXNG's default engines fail, or answer with fewer than 3 relevant results (unrelated pages), the same query
+    is asked once more of the other general web engines this SearXNG instance has installed (listed by its /config), and the
+    relevant results of both answers are kept. The fallback is recorded; nothing is invented when both answers are poor.
+
+    ``state`` is shared by the searches of one discovery run: after two searches in which the fallback engines did better, later
+    searches ask them directly instead of waiting on default engines that keep failing. If that direct answer is poor, the normal
+    path (default engines first) is used again."""
+    state = state if state is not None else {}
+    direct = [e for e in state.get("direct") or [] if e not in serp.blocked_engines("searxng")]
+    if direct and cfg.get("provider") == "searxng" and not cfg.get("searxng_engines"):
+        try:
+            got = await serp.search({**cfg, "searxng_engines": ",".join(direct)}, query, country, lang)
+            rel = relevant_results(got["results"], query, places)
+            if rel >= MIN_RELEVANT_RESULTS:
+                return {**got, "relevant_results": rel,
+                        "fallback": {"engines": direct, "used": True, "direct": True, "results": len(got["results"]), "relevant": rel,
+                                     "engines_answered": got.get("engines_answered") or [],
+                                     "reason": f"default engines skipped: they failed or returned unrelated results in {state.get('wins', 2)} earlier search(es) of this run"}}
+        except serp.SerpError:
+            pass
+        state.pop("direct", None)
+        state["wins"] = 0
+    first, first_err = None, None
+    try:
+        first = await serp.search(cfg, query, country, lang)
+    except serp.SerpError as exc:
+        if getattr(exc, "kind", None) not in ("engines_failed",):
+            raise
+        first_err = exc
+    rel = relevant_results(first["results"], query, places) if first else 0
+    if rel >= MIN_RELEVANT_RESULTS or cfg.get("provider") != "searxng" or cfg.get("searxng_engines"):
+        if first is None:
+            raise first_err
+        state["wins"] = 0
+        return {**first, "relevant_results": rel}
+    failed = {e.get("engine") for e in (first or {}).get("engines_failed") or []}
+    blocked = serp.blocked_engines("searxng")  # CAPTCHA / rate limit / access denied / suspended: asking again does not help
+    engines = [e for e in await serp.web_engines(cfg) if e not in failed and e not in blocked]
+    if not engines:
+        if first is None:
+            raise first_err
+        return {**first, "relevant_results": rel}
+    fb: dict = {"engines": engines, "reason": "the default engines failed" if first is None else f"only {rel} relevant result(s) from the default engines"}
+    try:
+        second = await serp.search({**cfg, "searxng_engines": ",".join(engines)}, query, country, lang)
+    except serp.SerpError as exc:
+        fb.update(error=str(exc)[:200])
+        if first is None:
+            raise first_err from exc
+        return {**first, "relevant_results": rel, "fallback": fb}
+    rel2 = relevant_results(second["results"], query, places)
+    fb.update(results=len(second["results"]), relevant=rel2, engines_answered=second.get("engines_answered") or [])
+    if first is None or rel2 > rel:
+        seen, merged = set(), []
+        for r in second["results"] + ((first or {}).get("results") or []):
+            k = serp.dedupe_key(r["url"])
+            if k not in seen:
+                seen.add(k)
+                merged.append(dict(r, position=len(merged) + 1))
+        base = second if first is None else first
+        state["wins"] = state.get("wins", 0) + 1
+        if state["wins"] >= 2:
+            state["direct"] = engines
+        return {**base, "results": merged[:20], "raw_count": (base.get("raw_count") or 0) + (second.get("raw_count") or 0) if first else second.get("raw_count"),
+                "engines_answered": sorted(set(base.get("engines_answered") or []) | set(second.get("engines_answered") or [])),
+                "relevant_results": max(rel, rel2), "fallback": dict(fb, used=True)}
+    return {**first, "relevant_results": rel, "fallback": dict(fb, used=False)}
+
+
+def discovery_outcome(status: str, competitors: list, unverified: list, query_status: list[dict], junk: list, results: int) -> dict:
+    """One honest conclusion for the run, so a failed or junk-only search is never shown as "no competitors exist"."""
+    failed = sum(q.get("status") == "failed" for q in query_status)
+    if status in ("needs_input", "needs_profile"):
+        return {"key": "inputs_missing", "label": "Inputs missing: discovery did not run."}
+    if status in ("no_search_provider", "search_failed") or (query_status and failed == len(query_status)):
+        return {"key": "provider_failure", "label": "Search provider failure: no search results, so nothing can be concluded about competitors."}
+    if competitors:
+        return {"key": "verified", "label": f"{len(competitors)} verified competitor(s) found" + (f"; {failed} search(es) failed (partial)." if failed else ".")}
+    if unverified:
+        return {"key": "candidates_unverified", "label": f"{len(unverified)} candidate compan(ies) found but none could be verified on its own website."}
+    if junk and len(junk) * 2 >= max(1, results):
+        return {"key": "irrelevant_results", "label": "The search engines returned mostly unrelated pages; this does not mean no competitors exist."}
+    return {"key": "no_companies", "label": "No company websites were found in the search results; coverage may be incomplete."}
+
+
 def _path_block(name: str, inp: dict, status: str, error: str | None, queries: list[dict], searches: int, found: int) -> dict:
     return {"key": name, "label": PATH_LABEL[name], "status": status, "error": error, "ready": inp["ready"], "missing": inp["missing"],
             "provisional": name == "provisional", "market": inp.get("market_label"), "queries": queries, "searches_run": searches, "found": found,
             "inputs": {k: inp.get(k) for k in ("services", "categories", "places", "regions", "country_name", "audience", "ignored_placeholders",
-                                               "detected_used")}}
+                                               "detected_used", "business_model", "offering_kinds", "plans_not_searched", "notes")}}
 
 
 async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain: str, serp_cfg: dict, excluded: set[str],
-                               known: dict[str, list[dict]] | None, warnings: list[str], detected: list[dict] | None = None) -> tuple[dict, dict, dict]:
-    """Path A (verified profile) and path B (website-detected services + the explicitly saved market) run independently; each
-    candidate is verified on its own website. Results are merged by domain; one found only by path B is provisional.
-    Returns (discovery, the searches made, the report block). When neither path can run, the block lists exactly what is missing."""
+                               known: dict[str, list[dict]] | None, warnings: list[str], detected: list[dict] | None = None,
+                               project: int | None = None, website_model: dict | None = None) -> tuple[dict, dict, dict]:
+    """The website path (services detected on the website + the explicitly saved market) and, when a Business Profile with verified
+    services exists, the profile path run independently; each candidate is verified on its own website. Results are merged by domain.
+    Returns (discovery, the searches made, the report block). When the website path cannot run, the block lists exactly what is
+    missing (website services, saved market); a Business Profile is never required."""
     cm = competitor_market(mkt)
     det = detected if detected is not None else lists.get("detected_services") or []
     rejected = {" ".join(r.lower().split()) for r in lists.get("rejected_services") or []}
     det = [d for d in det if " ".join(str(d.get("name", "")).lower().split()) not in rejected]
-    inputs = {"verified": comp_service.discovery_inputs(lists, cm, has_profile), "provisional": comp_service.provisional_inputs(det, cm)}
+    # the business model steers how each offering is searched: the owner-verified profile wording first, else the website's own signals
+    model = business_model.resolve(website_model, lists.get("business_model_fact"))
+    inputs = {"verified": comp_service.discovery_inputs(lists, cm, has_profile, model=model),
+              "provisional": comp_service.provisional_inputs(det, cm, model=model)}
     if inputs["verified"]["ready"] and inputs["provisional"]["ready"] and \
             {s.lower() for s in inputs["provisional"]["services"]} <= {s.lower() for s in inputs["verified"]["services"]}:
         inputs["provisional"] = dict(inputs["provisional"], ready=False, missing=[], skipped="Every detected service is already verified: path A covers it.")
@@ -456,6 +575,15 @@ async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain
     no_provider = serp_cfg.get("provider", "none") == "none"
     stop_error = None
     query_meta: dict[str, dict] = {}
+    query_status: list[dict] = []
+    engine_state: dict = {}  # shared by this run's searches: which engines to ask first
+    organic: dict[str, dict] = {}
+    content: dict[str, dict] = {}
+    junk: list[dict] = []
+    platforms: Counter = Counter()
+    scope = {"project": project, "country": cm.get("explicit_country") or cm.get("country"), "lang": cm.get("lang"),
+             "region": inputs["provisional"].get("region"), "city": ",".join(inputs["provisional"].get("cities") or []),
+             "coverage": inputs["provisional"].get("coverage"), "places": ",".join(inputs["provisional"].get("places") or [])}
     for name in ("verified", "provisional"):
         inp = inputs[name]
         queries = comp_service.build_queries(inp) if inp["ready"] else []
@@ -467,14 +595,39 @@ async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain
         elif inp["ready"] and stop_error:
             status, error = "search_failed", stop_error
         elif inp["ready"]:
+            failed = []
             for q in queries:
+                cached = d_serp.get(q["query"]) or (known or {}).get(q["query"])
+                if cached:
+                    searched[q["query"]] = cached
+                    continue
                 try:
-                    searched[q["query"]] = d_serp.get(q["query"]) or (known or {}).get(q["query"]) or \
-                        (await serp.search(serp_cfg, q["query"], cm["country"], cm["lang"]))["results"]
+                    with serp.cache_scope(**scope, service=q.get("service")):
+                        out = await search_with_fallback(serp_cfg, q["query"], inp.get("country") or cm["country"], cm["lang"], inp.get("places") or [],
+                                                         engine_state)
+                    searched[q["query"]] = out["results"]
+                    # a search succeeded only when it returned usable results: none, or only unrelated pages, is not a success
+                    usable = bool(out["results"]) and (out.get("relevant_results") is None or out["relevant_results"] > 0)
+                    query_status.append({"query": q["query"], "service": q.get("service"), "path": name, "status": "ok" if usable else "empty",
+                                         "reason": None if usable else ("no results" if not out["results"] else "only unrelated results"),
+                                         "results": len(out["results"]), "raw_results": out.get("raw_count", len(out.get("raw_results") or out["results"])),
+                                         "rejected_urls": len(out.get("rejected_results") or []), "engines_answered": out.get("engines_answered") or [],
+                                         "engines_failed": out.get("engines_failed") or [], "partial": bool(out.get("partial")),
+                                         "http_status": out.get("http_status"), "execution_ms": out.get("execution_ms"), "cached": bool(out.get("cached")),
+                                         "relevant_results": out.get("relevant_results"), "fallback": out.get("fallback")})
                 except serp.SerpError as exc:
-                    stop_error = error = str(exc) or "no response"
-                    warnings.append(f"Competitor searches stopped: search results unavailable ({error}).")
-                    break
+                    err = str(exc) or "no response"
+                    query_status.append({"query": q["query"], "service": q.get("service"), "path": name, "status": "failed",
+                                         "error_kind": getattr(exc, "kind", None), "error": err[:300]})
+                    if getattr(exc, "kind", None) in STOP_KINDS or len(failed) >= 2:  # never keep asking a rate-limited / suspended provider
+                        stop_error = error = err
+                        warnings.append(f"Competitor searches stopped: search results unavailable ({error}).")
+                        break
+                    failed.append(err)
+            if failed and searched:
+                warnings.append(f"{len(failed)} competitor search(es) failed; the results of the other searches were kept (partial).")
+            elif failed and not error:
+                error = failed[0]
             d_serp.update(searched)
             if searched:
                 try:
@@ -496,6 +649,12 @@ async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain
                     for src in res["sources"]:
                         sources.setdefault(src["domain"], src)
                     unverified += [dict(u, path=name) for u in res["unverified"]]
+                    for o in res.get("organic_competitors") or []:
+                        organic.setdefault(o["domain"], o)
+                    for o in res.get("content_competitors") or []:
+                        content.setdefault(o["domain"], o)
+                    junk.extend(res.get("junk") or [])
+                    platforms.update(res.get("platforms_ignored") or {})
             else:
                 status = "search_failed"
         paths[name] = _path_block(name, inp, status, error, queries, len(searched), found)
@@ -507,49 +666,82 @@ async def discover_competitors(lists: dict, mkt: dict, has_profile: bool, domain
     if ran:
         d_status, d_error = "ran", None
     elif not ready:
-        d_status, d_error = "needs_profile", None
-        missing_all = list(dict.fromkeys(inputs["verified"]["missing"] + inputs["provisional"]["missing"]))
-        warnings.append("Competitor discovery did not run. Verified path: " + " ".join(inputs["verified"]["missing"])
-                        + " Provisional path: " + (" ".join(inputs["provisional"]["missing"]) or inputs["provisional"].get("skipped", "")))
+        d_status, d_error = "needs_input", None
+        missing_all = list(inputs["provisional"]["missing"])  # only what the website path needs: website services and the saved market
+        warnings.append("Competitor discovery did not run. " + " ".join(missing_all or [inputs["provisional"].get("skipped") or ""]))
     else:
         first = paths[ready[0]]
         d_status, d_error = first["status"], first["error"]
     competitors = sorted(merged.values(), key=lambda v: (v["provisional"], v.get("type") != "Direct",
                                                          -(((v.get("evidence") or {}).get("score") or {}).get("score") or 0)))
+    vdom = {c["domain"] for c in competitors}
+    organic_list = sorted((dict(o, verified_business_competitor=o["domain"] in vdom) for o in organic.values()),
+                          key=lambda x: (-x["searches_seen"], x["best_position"]))[:15]
     discovery = {"competitors": competitors, "sources": sorted(sources.values(), key=lambda s: -len(s["pages"])), "unverified": unverified,
+                 "organic_competitors": organic_list, "content_competitors": list(content.values())[:10],
                  "market": cm.get("market_label") or (inputs["verified"] if inputs["verified"]["ready"] else inputs["provisional"]).get("market_label")}
-    main = inputs["verified"] if (inputs["verified"]["ready"] or not inputs["provisional"]["ready"]) else inputs["provisional"]
+    main = inputs["verified"] if (inputs["verified"]["ready"] and not inputs["provisional"]["ready"]) else inputs["provisional"]
     block = {"status": d_status, "error": d_error, "version": comp_service.DISCOVERY_VERSION, "market": main["market_label"],
-             "inputs": {k: main.get(k) for k in ("services", "categories", "places", "regions", "country_name", "audience", "ignored_placeholders")},
+             "inputs": {k: main.get(k) for k in ("services", "categories", "places", "regions", "country_name", "audience", "ignored_placeholders",
+                                                 "region", "region_name", "cities", "coverage", "detected_used", "services_confirmed",
+                                                 "business_model", "offering_kinds", "plans_not_searched", "notes")},
+             "services": inputs["provisional"].get("detected_used") or [],
+             "target_market": {"country": inputs["provisional"].get("country"), "country_name": inputs["provisional"].get("country_name"),
+                               "lang": cm.get("lang"), "region": inputs["provisional"].get("region"), "region_name": inputs["provisional"].get("region_name"),
+                               "cities": inputs["provisional"].get("cities"), "coverage": inputs["provisional"].get("coverage"),
+                               "service_areas": inputs["provisional"].get("places"), "saved": bool(inputs["provisional"].get("country")),
+                               "label": inputs["provisional"].get("market_label")},
+             "query_status": query_status,
+             "provider_status": {"provider": serp_cfg.get("provider", "none"),
+                                 "health": serp.health(serp_cfg.get("provider")) if not no_provider else None,
+                                 "searches_ok": sum(q["status"] == "ok" for q in query_status), "searches_empty": sum(q["status"] == "empty" for q in query_status),
+                                 "searches_failed": sum(q["status"] == "failed" for q in query_status),
+                                 "engines_unavailable": sorted({e.get("engine") for q in query_status for e in q.get("engines_failed") or [] if e.get("engine")}),
+                                 "partial": any(q.get("partial") for q in query_status) or (any(q["status"] == "failed" for q in query_status)
+                                                                                           and any(q["status"] != "failed" for q in query_status))},
              "missing": [] if ran else (missing_all if not ready else main["missing"]),
              "queries": [q for b in paths.values() for q in b["queries"]], "searches_run": len(d_serp),
              "rejected": unverified[:40], "sources": discovery["sources"][:20], "method": DISCOVERY_METHOD, "paths": paths,
+             "organic_competitors": organic_list, "content_competitors": list(content.values())[:10], "junk_results": junk[:40],
+             "platforms_ignored": dict(platforms.most_common(15)),
+             "outcome": discovery_outcome(d_status, competitors, unverified, query_status, junk, sum(len(v) for v in d_serp.values())),
              "query_meta": query_meta, "observed_at": utcnow().isoformat(timespec="seconds"), "search_provider": serp_cfg.get("provider", "none"),
              "provisional": bool(ran) and all(paths[n]["provisional"] for n in ran),
-             "counts": {"direct": sum(c.get("classification") == "direct" for c in competitors),
+             "counts": {"raw_results": sum(q.get("raw_results") or 0 for q in query_status),
+                        "results_used": sum(len(v) for v in d_serp.values()),
+                        "junk": len(junk), "platforms": sum(platforms.values()), "organic": len(organic_list), "content": len(content),
+                        "candidates": len(competitors) + len(unverified),
+                        "verified": len(competitors), "indirect": sum(c.get("category") == "indirect" for c in competitors),
+                        "unverified": sum(u.get("classification") == "unverified" for u in unverified),
+                        "irrelevant": sum(u.get("classification") == "irrelevant" for u in unverified),
+                        "informational": sum(s_.get("classification") == "informational" for s_ in sources.values()),
+                        "direct": sum(c.get("classification") == "direct" for c in competitors),
                         "related": sum(c.get("classification") == "related" for c in competitors),
                         "provisional": sum(bool(c.get("provisional")) for c in competitors),
-                        "directories_excluded": sum(s_.get("classification") == "directory" for s_ in sources.values())}}
+                        "directories_excluded": sum(s_.get("classification") == "directory" for s_ in sources.values()),
+                        "needs_review": sum(bool(c.get("needs_review")) for c in competitors),
+                        "not_competitors": sum(u.get("category") == "not_competitor" for u in unverified)}}
     return discovery, d_serp, block
 
 
-def detected_services(db, site: Site, bprofile: dict | None) -> list[dict]:
-    """Website-detected services for the provisional path: the profile's detected items, or (no profile, or none detected in it)
-    a fresh rule-based detection on the latest crawl. Read only."""
-    from ..services import service_detect
+def detected_services(db, site: Site, bprofile: dict | None = None) -> list[dict]:
+    """The services competitor discovery searches for: rule-based detection on the latest crawl of the project's own website, with
+    the user's service review applied (removed / renamed / added / confirmed). The Business Profile is not used. Read only."""
+    from ..services import service_review
 
-    lists = _profile_lists(bprofile)
-    if lists["detected_services"]:
-        return lists["detected_services"]
-    if bprofile is not None and lists["services"]:
-        return []
-    return [{"name": d["name"], "confidence": d["confidence"]} for d in service_detect.from_crawl(db, site)["services"]]
+    return service_review.effective(db, site)["services"]
 
 
-async def run_competitor_refresh(ctx, site_id: int, user_id: int) -> dict:
-    """Competitor discovery on its own: re-verifies the saved competitors without re-running the keyword research. Rows are never
-    deleted; candidates not confirmed become inactive or need review, and the owner's keep/reject decisions are kept."""
-    warnings: list[str] = []
+def detected_offerings(db, site: Site) -> tuple[list[dict], dict | None]:
+    """The detected services (as ``detected_services``) and the business model read from the same crawl, in one pass. Read only."""
+    from ..services import service_review
+
+    eff = service_review.effective(db, site)
+    return eff["services"], eff.get("business_model")
+
+
+async def _discover_for_site(ctx, site_id: int, user_id: int, warnings: list[str]) -> tuple[dict, dict, dict, set[str], dict]:
+    """Read the project's inputs and run discovery (searches and competitor website fetches). Writes nothing to the database."""
     with session_scope() as db:
         site = get_site_for(db, db.get(User, user_id), site_id)
         domain = registrable_domain(urlsplit(site.url).hostname or "")
@@ -557,22 +749,59 @@ async def run_competitor_refresh(ctx, site_id: int, user_id: int) -> dict:
         bprofile = prof_row.profile if prof_row else None
         mkt = market_service.resolve(db, site, None, None, bprofile)
         serp_cfg = get_setting(db, "serp")
-        detected = detected_services(db, site, bprofile)
+        detected, web_model = detected_offerings(db, site)
         excluded = comp_service.rejected_domains(db, site_id)
         for j in db.scalars(select(Job).where(Job.site_id == site_id, Job.kind == KIND, Job.status == "completed", Job.created_at >= site.created_at)
                             .order_by(Job.id.desc()).limit(5)):
             excluded |= set((j.result or {}).get("excluded", []))
+        db.rollback()
     if ctx:
         ctx.update(0.1, "Searching for your services in your market", force=True)
-    discovery, _searched, block = await discover_competitors(_profile_lists(bprofile), mkt, bprofile is not None, domain, serp_cfg, excluded, None, warnings,
-                                                             detected)
+    discovery, searched, block = await discover_competitors(_profile_lists(bprofile), mkt, bprofile is not None, domain, serp_cfg, excluded, None, warnings,
+                                                            detected, project=site_id, website_model=web_model)
+    return discovery, searched, block, excluded, {"mkt": mkt, "provider": serp_cfg.get("provider", "none")}
+
+
+async def run_competitor_refresh(ctx, site_id: int, user_id: int) -> dict:
+    """Competitor discovery applied at once (the earlier one-step refresh, kept for API clients): merges what it finds into the saved
+    competitors. It never retires anyone: that needs the preview and the owner's confirmation (see run_competitor_preview)."""
+    warnings: list[str] = []
+    discovery, _searched, block, excluded, extra = await _discover_for_site(ctx, site_id, user_id, warnings)
+    mkt = extra["mkt"]
     with session_scope() as db:
-        saved = comp_service.refresh_saved(db, site_id, discovery if block["status"] == "ran" else None, excluded)
+        complete = run_complete(block.get("provider_status"))
+        saved = comp_service.refresh_saved(db, site_id, discovery if block["status"] == "ran" else None, excluded, complete=complete, user_id=user_id)
+        if block["status"] == "ran" and not complete:
+            warnings.append("Some competitor searches failed or returned nothing usable, so competitors found earlier were kept as they were "
+                            "(a failed search is no evidence against them). Retry discovery once search works again.")
         block["observations_saved"] = comp_service.record_observations(
             db, site_id, user_id, _searched, block.get("query_meta"), competitor_market(mkt).get("country"), competitor_market(mkt).get("lang"),
-            serp_cfg.get("provider", "none"), block.get("market"))
+            extra["provider"], block.get("market"))
     return {"competitor_discovery": block, "competitors": discovery["competitors"][:10], "saved_competitors": saved, "warnings": warnings,
             "site_id": site_id}
+
+
+PREVIEW_KIND = "competitor_refresh_preview"
+PREVIEW_MAX_AGE = timedelta(hours=24)
+
+
+async def run_competitor_preview(ctx, site_id: int, user_id: int) -> dict:
+    """Dry run of a competitor refresh: discovery runs (searches and website checks) and the plan of what applying it would change is
+    returned. No competitor, observation or setting is written; only this job's own result is stored, for the owner to review."""
+    warnings: list[str] = []
+    discovery, searched, block, excluded, extra = await _discover_for_site(ctx, site_id, user_id, warnings)
+    complete = run_complete(block.get("provider_status"))
+    plan = None
+    if block["status"] == "ran":
+        with session_scope() as db:
+            rows = list(db.scalars(select(comp_service.Competitor).where(comp_service.Competitor.site_id == site_id).order_by(comp_service.Competitor.id)))
+            plan = comp_service.plan_refresh(rows, discovery, excluded, complete, searches=len(block.get("query_status") or []))
+            db.rollback()
+    mkt = competitor_market(extra["mkt"])
+    return {"preview": True, "competitor_discovery": block, "plan": plan, "warnings": warnings, "site_id": site_id, "complete": complete,
+            "discovery": {"competitors": discovery["competitors"], "market": discovery.get("market")},
+            "searched": searched, "observation": {"country": mkt.get("country"), "lang": mkt.get("lang"), "provider": extra["provider"]},
+            "excluded": sorted(excluded), "applied_at": None}
 
 
 @router.post("/sites/{site_id}/competitors/discover", status_code=202)
@@ -580,6 +809,241 @@ async def start_competitor_refresh(site_id: int, user: User = Depends(current_us
     site = get_site_for(db, user, site_id)
     sid, uid = site.id, user.id
     return {"job_id": jobs.start("competitor_discovery", lambda ctx: run_competitor_refresh(ctx, sid, uid), owner_id=uid, site_id=sid)}
+
+
+@router.post("/sites/{site_id}/competitors/refresh/preview", status_code=202)
+async def start_competitor_preview(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Start a dry run: discovery runs and proposes changes; nothing is saved until the owner applies the preview."""
+    site = get_site_for(db, user, site_id)
+    sid, uid = site.id, user.id
+    return {"job_id": jobs.start(PREVIEW_KIND, lambda ctx: run_competitor_preview(ctx, sid, uid), owner_id=uid, site_id=sid)}
+
+
+def _preview_out(j: Job) -> dict:
+    res = dict(j.result or {})
+    for k in ("searched", "discovery", "excluded"):  # internal: what apply needs, not what the review shows
+        res.pop(k, None)
+    age = utcnow() - j.created_at if j.created_at else None
+    return {**_job_line(j), **res, "expired": bool(age and age > PREVIEW_MAX_AGE)}
+
+
+@router.get("/sites/{site_id}/competitors/refresh/latest")
+def latest_competitor_preview(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """The newest refresh preview of this project (so a review can be resumed). Read only."""
+    site = get_site_for(db, user, site_id)
+    j = _last_job(db, site, PREVIEW_KIND)
+    return {"preview": _preview_out(j) if j is not None else None, "limit": comp_service.competitor_limit()}
+
+
+class PreviewApplyIn(BaseModel):
+    confirm: bool = False
+    add: list[str] | None = Field(None, max_length=100)
+    retire: list[str] = Field(default_factory=list, max_length=100)
+
+
+@router.post("/sites/{site_id}/competitors/refresh/{job_id}/apply")
+def apply_competitor_preview(site_id: int, job_id: int, body: PreviewApplyIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Apply a reviewed preview: re-verify the competitors it found, add the selected new ones and retire only the competitors the
+    owner selected. Needs ``confirm: true``. Kept and manually added competitors are never retired; nothing is deleted."""
+    site = get_site_for(db, user, site_id)
+    if not body.confirm:
+        raise HTTPException(422, "Confirm the refresh to apply it (confirm: true). Nothing was changed.")
+    j = db.get(Job, job_id)
+    if j is None or j.site_id != site.id or j.kind != PREVIEW_KIND:
+        raise HTTPException(404, "Refresh preview not found")
+    res = dict(j.result or {})
+    if j.status != "completed":
+        raise HTTPException(409, "This preview has not finished.")
+    if res.get("applied_at"):
+        raise HTTPException(409, f"This preview was already applied on {str(res['applied_at'])[:16]}. Run a new preview.")
+    if j.created_at and utcnow() - j.created_at > PREVIEW_MAX_AGE:
+        raise HTTPException(409, "This preview is older than 24 hours. Run a new preview so the changes reflect current search results.")
+    plan = res.get("plan")
+    if not plan:
+        raise HTTPException(409, "Discovery did not run in this preview, so there is nothing to apply.")
+    allowed_retire = {r["domain"] for r in plan.get("retire_candidates") or []}
+    allowed_add = {n["domain"] for n in plan.get("new") or []}
+    retire, add = set(body.retire), set(body.add) if body.add is not None else {n["domain"] for n in plan.get("new") or [] if n.get("selected")}
+    if retire - allowed_retire:
+        raise HTTPException(422, "Only competitors proposed for retirement in this preview can be retired: " + ", ".join(sorted(retire - allowed_retire)[:10]))
+    if add - allowed_add:
+        raise HTTPException(422, "Only new competitors found in this preview can be added: " + ", ".join(sorted(add - allowed_add)[:10]))
+    rows = list(db.scalars(select(comp_service.Competitor).where(comp_service.Competitor.site_id == site.id)))
+    limit = comp_service.competitor_limit()
+    leaving = sum(1 for c in rows if c.domain in retire and comp_service._retirable(c))  # noqa: SLF001
+    new_active = sum(1 for n in plan["new"] if n["domain"] in add and n.get("status_if_saved") == "active")
+    active_after = sum(1 for c in rows if comp_service.is_active(c)) - leaving + new_active
+    if active_after > limit:
+        raise HTTPException(409, f"Applying this would make {active_after} active competitors; the limit is {limit}. Select "
+                                 f"{active_after - limit} more to retire, or fewer new competitors to add.")
+    excluded = comp_service.rejected_domains(db, site.id) | set(res.get("excluded") or [])  # also rejections made since the preview
+    saved = comp_service.refresh_saved(db, site.id, res.get("discovery") or {"competitors": []}, excluded, complete=bool(res.get("complete")),
+                                       retire=retire, add=add, user_id=user.id)
+    cd, obs = res.get("competitor_discovery") or {}, res.get("observation") or {}
+    observations = comp_service.record_observations(db, site.id, user.id, res.get("searched") or {}, cd.get("query_meta"), obs.get("country"),
+                                                    obs.get("lang"), obs.get("provider") or "none", cd.get("market"))
+    res["applied_at"] = utcnow().isoformat(timespec="seconds")
+    res["applied"] = {"by": user.id, "add": sorted(add), "retire": sorted(retire), "result": saved, "observations_saved": observations}
+    j.result = res
+    db.commit()
+    return {"applied_at": res["applied_at"], "saved_competitors": saved, "added": sorted(add), "retired": sorted(retire), "limit": limit}
+
+
+class ServiceReviewIn(BaseModel):
+    removed: list[str] = Field(default_factory=list, max_length=60)
+    renamed: dict[str, str] = Field(default_factory=dict)
+    added: list[str] = Field(default_factory=list, max_length=20)
+    confirmed: bool = False
+
+
+def _discovery_readiness(db, site: Site) -> dict:
+    """What the website path of competitor discovery would use now: detected services (with the review), the saved market and the
+    search provider. Read only; nothing is searched."""
+    from ..services import service_review
+
+    eff = service_review.effective(db, site)
+    mkt = market_service.resolve(db, site, None, None, None)
+    prof_row = site_profile.current(db, site.id)
+    model = business_model.resolve(eff.get("business_model"), _profile_lists(prof_row.profile if prof_row else None).get("business_model_fact"))
+    inp = comp_service.provisional_inputs(eff["services"], competitor_market(mkt), model=model)
+    provider = (get_setting(db, "serp") or {}).get("provider", "none")
+    return {"services": eff["services"], "review": eff["review"], "crawl_id": eff["crawl_id"], "pages": eff["pages"],
+            "min_confidence": eff["min_confidence"], "services_used": inp["services"], "ready": inp["ready"], "missing": inp["missing"],
+            "business_model": inp["business_model"], "offering_kinds": inp.get("offering_kinds"), "plans_not_searched": inp.get("plans_not_searched"),
+            "notes": inp.get("notes"),
+            "target_market": {"saved": bool(inp.get("country")), "country": inp.get("country"), "country_name": inp.get("country_name"),
+                              "lang": mkt.get("lang"), "region": inp.get("region"), "region_name": inp.get("region_name"), "cities": inp.get("cities"),
+                              "coverage": inp.get("coverage"), "service_areas": inp.get("places"), "label": inp.get("market_label")},
+            "queries": comp_service.build_queries(inp) if inp["ready"] else [],
+            "search_provider": {"provider": provider, "configured": provider != "none", "health": serp.health(provider) if provider != "none" else None}}
+
+
+def _last_job(db, site: Site, kind: str) -> Job | None:
+    return db.scalars(select(Job).where(Job.site_id == site.id, Job.kind == kind, Job.created_at >= site.created_at)
+                      .order_by(Job.id.desc()).limit(1)).first()
+
+
+def _job_line(j: Job | None) -> dict | None:
+    if j is None:
+        return None
+    return {"job_id": j.id, "status": j.status, "error": (j.error or "")[:300] or None, "message": j.message,
+            "created_at": j.created_at.isoformat(timespec="seconds") if j.created_at else None,
+            "finished_at": j.finished_at.isoformat(timespec="seconds") if j.finished_at else None}
+
+
+def search_infrastructure_status(cfg: dict) -> dict:
+    """The search provider as research sees it: configured, its health in this server process, and the SearXNG engines."""
+    provider = cfg.get("provider", "none")
+    if provider == "none":
+        return {"status": "not_configured", "provider": provider, "summary": "No search provider is configured.",
+                "missing": [{"what": "Search provider", "detail": "Competitor discovery and search-result evidence need a search provider.",
+                             "fix": "Set SearXNG (free, self-hosted) in Settings > Search, then check its engines.", "where": "settings"}]}
+    h = serp.health(provider)
+    missing = []
+    if h["status"] == "cooling_down":
+        missing.append({"what": "Search provider paused", "detail": h.get("paused_because"),
+                        "fix": f"It is asked again in {h.get('paused_for_seconds')} s; retry after that.", "where": None})
+    if h.get("blocked_engines"):
+        missing.append({"what": "Blocked search engines", "detail": ", ".join(f"{n}: {h['engines'][n].get('last_reason')}" for n in h["blocked_engines"]),
+                        "fix": "Run the engine check to see which engines work; enable working engines in SearXNG's settings.yml.", "where": "engines"})
+    if h["status"] in ("failing", "degraded") and h.get("last_error"):
+        missing.append({"what": "Recent search failures", "detail": h["last_error"], "fix": "Run the engine check, fix SearXNG, then retry.", "where": "engines"})
+    if h["status"] == "degraded" and not h.get("last_error") and h.get("last_results") == 0:
+        missing.append({"what": "Empty answers", "detail": "The latest search returned no usable results (not a success).",
+                        "fix": "Run the engine check: the engines that answered may be blocked or failing.", "where": "engines"})
+    summary = {"ok": "Searches are returning results.", "not_checked": "Not used since the server started; run the engine check to test it.",
+               "degraded": "Some recent searches failed or returned nothing usable.", "failing": "Recent searches are failing.",
+               "cooling_down": "Paused after a rate limit or suspension."}.get(h["status"], h["status"])
+    return {"status": h["status"], "provider": provider, "label": serp.PROVIDERS.get(provider), "summary": summary,
+            "url": cfg.get("searxng_url") if provider == "searxng" else None, "working_engines": h.get("working_engines") or [],
+            "blocked_engines": h.get("blocked_engines") or [], "engines": h.get("engines") or {}, "last_error": h.get("last_error"),
+            "last_success": h.get("last_success"), "missing": missing, "scope": h["scope"]}
+
+
+@router.get("/sites/{site_id}/research-status")
+def research_status(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Separate statuses for keyword research, competitor discovery and the search infrastructure: each says whether it can run,
+    exactly what is missing and how to fix it. Read only: nothing is searched, fetched or saved."""
+    site = get_site_for(db, user, site_id)
+    prof = site_profile.current(db, site.id)
+    mk = market_service.readiness(db, site, prof.profile if prof else None)
+    cfg = get_setting(db, "serp")
+    search = search_infrastructure_status(cfg)
+
+    # keyword research: a crawl is required; the market, Search Console and Google Ads widen what it can measure
+    kw_missing = [] if latest_crawl(db, site.id) else [{"what": "Website crawl", "detail": "Keyword research reads the website's pages.",
+                                                         "fix": "Run a crawl of the website.", "where": "crawl"}]
+    kw_missing += [dict(m, optional=m.get("optional", False), effect="No search volumes or local keywords until it is saved.") for m in mk["missing"]]
+    if not _gsc_metrics(db, site.id):
+        kw_missing.append({"what": "Search Console data (optional)", "detail": "Impressions, clicks and positions show “Not available”.",
+                           "fix": "Connect and sync Search Console.", "where": "gsc", "optional": True})
+    lacking = keyword_data.missing(keyword_data.use(db, user.id))
+    if lacking:
+        kw_missing.append({"what": "Google Ads (optional)", "detail": "Search volume, CPC and competition show “Not available”; they are never "
+                           "estimated. Difficulty and intent are calculated from search-result evidence and labelled as estimates.",
+                           "fix": "Optional: connect Google Ads Keyword Planner for measured volumes.", "where": "google_ads", "optional": True})
+    kw_job = _last_job(db, site, KIND)
+    blocking = [m for m in kw_missing if not m.get("optional")]
+    kw_status = ("blocked" if any(m["what"] == "Website crawl" for m in blocking) else "limited" if blocking else
+                 "failed" if kw_job is not None and kw_job.status == "failed" else "ready")
+    kw = {"status": kw_status, "missing": kw_missing, "last_run": _job_line(kw_job),
+          "summary": {"blocked": "Keyword research cannot run yet.",
+                      "limited": "Keyword research runs, but without a confirmed target market: no search volumes and no local keywords.",
+                      "failed": "The last keyword research run failed. Earlier completed results are kept.",
+                      "ready": "Keyword research can run."}[kw_status],
+          "metrics": {"search_volume": "Google Ads" if not lacking else "Not available (Google Ads not connected; never estimated)",
+                      "difficulty": "Estimated from search-result evidence", "intent": "Estimated (rules, search results or AI)",
+                      "impressions": "Search Console" if _gsc_metrics(db, site.id) else "Not available (Search Console not synced)"}}
+
+    # competitor discovery: website services + a saved market + a working search provider
+    d = _discovery_readiness(db, site)
+    d_missing = [{"what": "Target market" if "market" in t.lower() else "Website services", "detail": t,
+                  "fix": "Save the target market in AI Keywords > Market." if "market" in t.lower() else "Crawl the website and review the detected services.",
+                  "where": "market" if "market" in t.lower() else "services"} for t in d["missing"]]
+    if search["status"] == "not_configured":
+        d_missing += search["missing"]
+    cd_job = _last_job(db, site, "competitor_discovery")
+    last = ((cd_job.result or {}).get("competitor_discovery") or {}) if cd_job is not None and cd_job.status == "completed" else {}
+    outcome = last.get("outcome") or {}
+    can_run = d["ready"] and search["status"] != "not_configured"
+    if not can_run:
+        cd_status = "blocked"
+    elif cd_job is not None and (cd_job.status == "failed" or outcome.get("key") == "provider_failure"):
+        cd_status = "failed"
+    elif cd_job is not None and cd_job.status in ("queued", "running"):
+        cd_status = "running"
+    elif last and (last.get("provider_status") or {}).get("searches_failed"):
+        cd_status = "partial"
+    else:
+        cd_status = "ready"
+    active = [c for c in db.scalars(select(comp_service.Competitor).where(comp_service.Competitor.site_id == site.id)) if comp_service.is_active(c)]
+    cd = {"status": cd_status, "missing": d_missing, "can_retry": can_run and cd_status != "running", "last_run": _job_line(cd_job),
+          "outcome": outcome or None, "provider_status": last.get("provider_status"), "services_used": d["services_used"],
+          "market": d["target_market"], "active_competitors": len(active),
+          "summary": {"blocked": "Competitor discovery cannot run until the missing items are fixed.",
+                      "failed": "The last discovery found no usable search results, so nothing was concluded. Saved competitors were kept.",
+                      "running": "Discovery is running.",
+                      "partial": "The last discovery was partial: some searches failed. Competitors found earlier were kept.",
+                      "ready": "Competitor discovery can run."}[cd_status]}
+    return {"site_id": site.id, "market": mk, "keyword_research": kw, "competitor_discovery": cd, "search_infrastructure": search}
+
+
+@router.get("/sites/{site_id}/competitors/services")
+def competitor_services(site_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return _discovery_readiness(db, get_site_for(db, user, site_id))
+
+
+@router.put("/sites/{site_id}/competitors/services")
+def save_competitor_services(site_id: int, body: ServiceReviewIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    from ..services import service_review
+
+    site = get_site_for(db, user, site_id)
+    try:
+        service_review.save(db, site, body.removed, body.renamed, body.added, body.confirmed)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return _discovery_readiness(db, site)
 
 
 # ----------------------------------------------------------------------------- the research job
@@ -600,7 +1064,10 @@ def _profile_lists(profile: dict | None) -> dict:
                                                                  if isinstance(i, dict) and i.get("kind") == "rejected"],
             "categories": list(dict.fromkeys(cats)), "locations": vals("locations"),
             "targets": vals("keyword_targets", None), "competitors": vals("competitors", None),
-            "audience": vals("audience"), "business": vals("business")}  # verified only: assumptions never steer relevance
+            "audience": vals("audience"), "business": vals("business"), "products": vals("products"),
+            "business_model_fact": next((str(i.get("value")).strip() for i in secs.get("business") or [] if isinstance(i, dict) and i.get("kind") == "fact"
+                                         and re.search(r"business model", str(i.get("label") or ""), re.I) and str(i.get("value") or "").strip()), None)}
+    # verified only: assumptions never steer relevance
 
 
 def gsc_state(db, site: Site, user_id: int, rows: dict) -> tuple[bool, str | None]:
@@ -643,7 +1110,7 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
         prof_row = site_profile.current(db, site_id)
         bprofile = prof_row.profile if prof_row else None
         mkt = market_service.resolve(db, site, country, lang, bprofile)
-        detected = detected_services(db, site, bprofile)
+        detected, web_model = detected_offerings(db, site)
         pages = [{"url": p.url, "title": p.title, "h1": p.h1, "meta_description": p.meta_description, "text": p.text, "word_count": p.word_count}
                  for p in db.scalars(select(Page).where(Page.crawl_id == crawl.id, Page.is_html, Page.status_code == 200)
                                      .order_by(Page.pagerank.desc()).limit(600)) if owns(p.url)][:200]
@@ -738,7 +1205,7 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
     with session_scope() as db:
         comp_excluded = excluded | comp_service.rejected_domains(db, site_id)
     discovery, d_serp, competitor_discovery = await discover_competitors(lists, mkt, bprofile is not None, domain, serp_cfg, comp_excluded, serp_results, warnings,
-                                                                         detected)
+                                                                         detected, project=site_id, website_model=web_model)
     d_status = competitor_discovery["status"]
     competitors = discovery["competitors"][:10]
 
@@ -791,6 +1258,10 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
         if keyword_data.missing(creds):
             ads_state["reason"] = "Google Ads is not set up. Missing: " + "; ".join(keyword_data.missing(creds)) + "."
             warnings.append(ads_state["reason"] + " Search volume, competition and bids show “Not available”.")
+        elif mkt.get("market_problem"):  # also no reuse of volumes fetched earlier for a guessed country
+            ads, ads_source = {}, {}
+            ads_state = {"status": "no confirmed market", "reason": mkt["market_problem"]}
+            warnings.append(f"Google Ads: {mkt['market_problem']} Search volume, competition and bids show “Not available”.")
         elif mkt["ads"]["problem"] and not ads:
             ads_state = {"status": "unavailable for this market", "reason": mkt["ads"]["problem"]}
             warnings.append(f"Google Ads: {mkt['ads']['problem']} Search volume, competition and bids show “Not available”.")
@@ -940,7 +1411,9 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
         external_sources = ds_service.source_summary(db)
         issues = target_issues(db, crawl_id, {r["mapping"]["page"] for r in rows if r["mapping"]["page"]})
     with session_scope() as db:
-        saved = comp_service.refresh_saved(db, site_id, discovery if d_status == "ran" else None, comp_excluded)
+        cps = competitor_discovery.get("provider_status") or {}
+        saved = comp_service.refresh_saved(db, site_id, discovery if d_status == "ran" else None, comp_excluded,
+                                           complete=run_complete(cps))
         competitor_discovery["observations_saved"] = comp_service.record_observations(
             db, site_id, user_id, d_serp, competitor_discovery.get("query_meta"), competitor_market(mkt).get("country"),
             competitor_market(mkt).get("lang"), serp_cfg.get("provider", "none"), competitor_discovery.get("market"))
@@ -977,7 +1450,7 @@ async def run(ctx, site_id: int, user_id: int, country: str | None = None, lang:
                                          "assumed_services": len(lists["assumed_services"])},
                     "generated_at": utcnow().isoformat(timespec="seconds")}
     report = {"schema_version": SCHEMA_VERSION, "site_url": site_url, "keywords": rows, "clusters": clusters, "competitors": competitors,
-              "gaps": gaps, "competitor_comparison": comparison, "location": loc, "language": language, "profile": profile, "services": services,
+              "gaps": gaps, "competitor_comparison": comparison, "competitor_page_groups": insights.group_by_competitor(comparison), "location": loc, "language": language, "profile": profile, "services": services,
               "market": {k: mkt[k] for k in ("country", "lang", "country_name", "language_name", "country_source", "lang_source", "assumed", "location",
                                              "places", "label")},
               "scope": scope, "data_sources": data_sources, "trends": trends_block, "stats": insights.key_stats(rows, competitors, gaps),
@@ -1198,8 +1671,9 @@ async def schedule_loop() -> None:
 
 
 async def _searxng_ok(url: str) -> bool:
+    """A real test search, given as long as a real search may take (SEARXNG_TIMEOUT), so a slow instance is not called unavailable."""
     try:
-        async with httpx.AsyncClient(timeout=6) as client:
+        async with httpx.AsyncClient(timeout=serp.search_timeout()) as client:
             r = await client.get(f"{url.rstrip('/')}/search", params={"q": "test", "format": "json"})
             return r.status_code == 200
     except httpx.HTTPError:
@@ -1399,8 +1873,10 @@ def data_sources(site_id: int, user: User = Depends(current_user), db: Session =
         "searxng": {"status": "configured" if provider == "searxng" and serp_cfg.get("searxng_url") else
                     ("configured" if provider != "none" else "not set"), "provider": provider,
                     "note": "Results are observed in a SearXNG sample: not Google rankings and not traffic."},
-        "google_ads": {"status": "not set" if lacking else ("unavailable for this market" if mkt["ads"]["problem"] else "configured"),
-                       "reason": ("Missing: " + "; ".join(lacking)) if lacking else mkt["ads"]["problem"], "market": mkt["label"],
+        "google_ads": {"status": "not set" if lacking else ("no confirmed market" if mkt.get("market_problem") else
+                                                             "unavailable for this market" if mkt["ads"]["problem"] else "configured"),
+                       "reason": ("Missing: " + "; ".join(lacking)) if lacking else (mkt.get("market_problem") or mkt["ads"]["problem"]),
+                       "market": mkt["label"],
                        "language": mkt["language_name"], "last_used": kw.created_at.isoformat() if kw else None},
         "google_trends": {"status": t["status"], "reason": t.get("reason"), "provider": t["provider"], "last_success": t.get("last_success_at")},
         "crawl": {"status": "available" if crawl else "not run", "last": (crawl.finished_at or crawl.created_at).isoformat() if crawl else None},

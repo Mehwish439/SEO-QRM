@@ -6,12 +6,12 @@ import {
 } from "recharts";
 import { chartColors, chartColorsDark, chartSemantic } from "./ui";
 
-export const tooltipStyle = { background: "#0f172a", border: "1px solid #1e293b", borderRadius: 8, color: "#f1f5f9", fontSize: 12, boxShadow: "0 4px 12px rgb(15 23 42 / .25)" } as const;
-export const tooltipLabelStyle = { color: "#cbd5e1", marginBottom: 2, fontWeight: 500 } as const;
-export const tooltipItemStyle = { color: "#f1f5f9", padding: 0 } as const;
-export const axisTick = { fontSize: 11, fill: "#94a3b8" } as const;
-/** Spread these into <ChartTooltip /> for the shared look. */
-export const tooltipProps = { contentStyle: tooltipStyle, labelStyle: tooltipLabelStyle, itemStyle: tooltipItemStyle, cursor: { stroke: "#94a3b8", strokeDasharray: "3 3" } } as const;
+export const tooltipStyle = { background: "rgb(var(--inverse))", border: "0", borderRadius: "var(--radius-md)", color: "rgb(var(--inverse-fg))", fontSize: 12, boxShadow: "var(--shadow-overlay)", padding: "6px 10px" } as const;
+export const tooltipLabelStyle = { color: "rgb(var(--inverse-fg) / 0.75)", marginBottom: 2, fontWeight: 500 } as const;
+export const tooltipItemStyle = { color: "rgb(var(--inverse-fg))", padding: 0 } as const;
+export const axisTick = { fontSize: 11, fill: "rgb(var(--chart-axis))" } as const;
+/** Spread these into <ChartTooltip /> for the shared look (theme tokens: follows light and dark mode). */
+export const tooltipProps = { contentStyle: tooltipStyle, labelStyle: tooltipLabelStyle, itemStyle: tooltipItemStyle, cursor: { stroke: "rgb(var(--chart-axis))", strokeDasharray: "3 3" } } as const;
 
 /** True while the dark theme is active; follows the class on <html>, so every chart updates when the user toggles it. */
 export function useIsDark(): boolean {

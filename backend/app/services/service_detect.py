@@ -24,17 +24,37 @@ from urllib.parse import urlsplit
 
 from ..intelligence import pages as page_types
 from ..text import stem
+from . import business_model
 from . import competitors as comp
 
 MIN_CONFIDENCE = 0.45  # listed for review
 PROVISIONAL_CONFIDENCE = 0.6  # usable for provisional (website-based) competitor discovery
-BASE = {"schema": 0.85, "menu": 0.7, "homepage_section": 0.6, "page_heading": 0.45}
-SOURCE_LABEL = {"schema": "structured data", "menu": "site menu link", "homepage_section": "homepage services section", "page_heading": "page title / H1"}
+BASE = {"schema": 0.85, "menu": 0.7, "homepage_section": 0.6, "pricing": 0.6, "page_heading": 0.45}
+SOURCE_LABEL = {"schema": "structured data", "menu": "site menu link", "homepage_section": "homepage services section", "pricing": "pricing page plan",
+                "page_heading": "page title / H1"}
+# What kind of offering a detected name is, from where the website puts it (its folder) or how its structured data types it.
+# Not tied to an industry: any shop, software company, manufacturer, restaurant or service business uses these structures.
+KINDS = {"service": "Service", "product": "Product", "product_category": "Product category", "software": "Software product",
+         "software_feature": "Software feature", "plan": "Subscription / pricing plan", "menu": "Menu / cuisine"}
+SEARCHABLE_KINDS = ("service", "product", "product_category", "software", "software_feature", "menu")  # plans are compared, not searched
+PRODUCT_SEGMENTS = {"products", "product", "collections", "collection", "product-category", "product-categories", "shop", "store", "catalog",
+                    "catalogue", "range", "ranges", "equipment", "parts"}
+# store category folders (WooCommerce /product-category/, Shopify /collections/): always a product category
+CATEGORY_SEGMENTS = {"collections", "collection", "product-category", "product-categories"}
+# generic folders also used by blogs (WordPress /category/seo/ is a post archive): a product category only under a shop folder
+# (/shop/category/boots) or on a site that shows it sells products (cart, checkout, products with prices)
+AMBIGUOUS_CATEGORY_SEGMENTS = {"category", "categories", "range", "ranges"}
+SHOP_EVIDENCE = re.compile(r"\badd to (cart|bag|basket)\b|\bproceed to checkout\b", re.I)
+FEATURE_SEGMENTS = {"features", "feature", "capabilities", "modules", "product-features"}
+MENU_SEGMENTS = {"menu", "menus", "our-menu", "food-menu"}
+PLAN_PAGE = re.compile(r"^/(pricing|plans|prices|price|subscriptions?)/?$", re.I)
+PRICE = re.compile(r"(?:[$€£₹]|(?:usd|eur|gbp|pkr|inr|aed)\s?)\d[\d,.]*\s*(?:/\s*|per\s+)?(?:mo|month|yr|year|user|seat)?", re.I)
+SOFTWARE_TYPES = {"softwareapplication", "webapplication", "mobileapplication"}
 GENERIC = {
     "home", "about", "about us", "who we are", "contact", "contact us", "blog", "news", "services", "our services", "service", "learn more",
     "read more", "read more »", "view more", "see more", "more", "get a proposal", "free quote", "get a quote", "request a quote", "quote",
     "portfolio", "our work", "case studies", "testimonials", "reviews", "faq", "faqs", "careers", "jobs", "team", "meet the team", "our team",
-    "privacy policy", "terms", "terms of service", "sitemap", "login", "log in", "sign in", "cart", "shop", "store", "book now", "get started",
+    "privacy policy", "terms", "terms of service", "sitemap", "login", "log in", "sign in", "cart", "your cart", "shopping cart", "basket", "your basket", "bag", "checkout", "my account", "wishlist", "shop", "store", "book now", "get started",
     "leave a comment", "industries", "industries we serve", "who we help", "pricing", "resources", "insights", "events", "gallery",
     "locations", "location", "directions", "next", "previous", "menu", "search", "close", "skip to content", "back to top",
     "introduction", "conclusion", "summary", "overview", "table of contents", "related posts", "recent posts", "share", "comments",
@@ -79,7 +99,7 @@ def strip_brand(title: str, brand: set[str]) -> str:
 
 def key(name: str, extra_filler: set[str] = frozenset()) -> frozenset[str]:
     """Words that identify a service, without filler, order or places: 'SEO Services in Chicago' == 'seo'."""
-    words = re.findall(r"[a-z0-9]+", name.lower())
+    words = re.findall(r"[a-z0-9]+", re.sub(r"\be[\s-]+commerce\b", "ecommerce", name.lower()))  # "E-Commerce" is "Ecommerce"
     out = frozenset(stem(w) for w in words if w not in FILLER and w not in extra_filler and len(w) > 1)
     return out or frozenset(stem(w) for w in words)
 
@@ -87,6 +107,33 @@ def key(name: str, extra_filler: set[str] = frozenset()) -> frozenset[str]:
 def acronym(name: str) -> str | None:
     m = re.search(r"\(([A-Z]{2,6})\)", name)
     return m.group(1).lower() if m else None
+
+
+SERVICE_NOUNS = frozenset(stem(w) for w in ("management", "marketing", "consulting", "consultancy"))
+
+
+def initials(name: str) -> set[str]:
+    """'Pay Per Click Management' -> {'ppc', 'ppcm'}: initials of the words, with and without a generic service noun."""
+    words = [w for w in re.findall(r"[A-Za-z]+", name) if w.lower() not in FILLER]
+    core = [w for w in words if stem(w.lower()) not in SERVICE_NOUNS]
+    return {"".join(w[0] for w in ws).lower() for ws in (words, core) if 2 <= len(ws) <= 6}
+
+
+def bare_acronym(name: str) -> str | None:
+    """'SEO' or 'PPC Management' -> 'seo' / 'ppc': a leading all-capitals word of 2-6 letters."""
+    m = re.match(r"^([A-Z]{2,6})\b", name.strip())
+    return m.group(1).lower() if m else None
+
+
+def _single(k: frozenset[str]) -> bool:
+    """One identifying word apart from a generic service noun: 'SEO', 'PPC Management' (not 'SEO Audits')."""
+    return len(k - SERVICE_NOUNS) == 1
+
+
+def normalized(name: str) -> str:
+    """Canonical lower-case wording used for de-duplication and display keys: filler and places removed, words kept in order."""
+    words = [w for w in re.findall(r"[a-z0-9&+]+", name.lower()) if w not in FILLER]
+    return " ".join(words) or " ".join(re.findall(r"[a-z0-9]+", name.lower()))
 
 
 def usable(name: str, brand: set[str]) -> bool:
@@ -109,6 +156,51 @@ def _excerpt(text: str, words: set[str], size: int = 220) -> str:
         if words and words <= toks and 6 <= len(sent.split()) <= 80:
             return sent.strip()[:size]
     return ""
+
+
+def has_shop(pages: list[dict], links: list[dict] | None = None) -> bool:
+    """Whether the website itself shows it sells products: a cart / checkout page or link, add-to-cart wording or a product with an offer."""
+    for p in pages:
+        path = urlsplit(p.get("url") or "").path.lower()
+        if re.search(r"/(cart|basket|checkout)(/|$)", path) or SHOP_EVIDENCE.search((p.get("text") or "")[:6000]):
+            return True
+        for b in p.get("jsonld") or []:
+            t = b.get("@type") if isinstance(b, dict) else None
+            if isinstance(b, dict) and "offers" in b and {str(x).lower() for x in (t if isinstance(t, list) else [t])} & {"product", "productgroup"}:
+                return True
+    return any(re.search(r"/(cart|basket|checkout)(/|$)", urlsplit(lk.get("target_url") or "").path.lower()) for lk in links or [])
+
+
+def _vote_kind(kinds: Counter, page_kind: str | None) -> str:
+    """The offering's kind: what most of its findings say; on a tie, what its own dedicated page's folder says, else a service."""
+    if not kinds:
+        return page_kind or "service"
+    top = kinds.most_common()
+    tied = [k for k, n in top if n == top[0][1]]
+    if len(tied) == 1:
+        return tied[0]
+    return page_kind if page_kind in tied else ("service" if "service" in tied else tied[0])
+
+
+def kind_from_url(url: str | None, shop: bool = False) -> str | None:
+    """The offering kind a page's folder implies: /collections/boots or /product-category/boots -> product_category, /products/x ->
+    product, /features/x -> software_feature, /menu/x -> menu. A generic /category/x folder is a product category only under a shop
+    folder or when ``shop`` (the site sells products); on other sites it is a blog archive. None when the folder says nothing."""
+    segs = [x for x in (urlsplit(url or "").path or "/").lower().split("/") if x]
+    if len(segs) < 1:
+        return None
+    first = segs[0]
+    if first in CATEGORY_SEGMENTS or (first in PRODUCT_SEGMENTS and len(segs) >= 2 and segs[1] in CATEGORY_SEGMENTS | AMBIGUOUS_CATEGORY_SEGMENTS):
+        return "product_category"
+    if first in AMBIGUOUS_CATEGORY_SEGMENTS:
+        return "product_category" if shop and len(segs) >= 2 else None
+    if first in PRODUCT_SEGMENTS:
+        return "product" if len(segs) >= 2 else None
+    if first in FEATURE_SEGMENTS:
+        return "software_feature" if len(segs) >= 2 else None
+    if first in MENU_SEGMENTS:
+        return "menu"
+    return None
 
 
 def verification(svc: dict, page: dict | None, is_dedicated: bool, key_stems: frozenset[str]) -> dict:
@@ -151,11 +243,13 @@ def detect_services(pages: list[dict], links: list[dict], *, home_path: str, sit
     by_url = {p["url"].rstrip("/").lower(): p for p in pages}
     home = min(pages, key=lambda p: (len((urlsplit(p["url"]).path or "/").strip("/")), p.get("depth") or 0)) if pages else None
     found: list[dict] = []
+    shop = has_shop(pages, links)  # extra evidence for generic /category/ folders (a store vs a blog archive)
 
-    def add(name: str, source: str, url: str | None, where: str, snippet: str, page: str | None = None) -> None:
+    def add(name: str, source: str, url: str | None, where: str, snippet: str, page: str | None = None, kind: str | None = None) -> None:
         n = _clean(name)
         if usable(n, brand):
-            found.append({"name": n, "source": source, "url": url, "where": where, "snippet": snippet[:200], "page": page})
+            found.append({"name": n, "source": source, "url": url, "where": where, "snippet": snippet[:200], "page": page,
+                          "kind": kind or kind_from_url(page or url if source != "homepage_section" else None, shop)})
 
     # 1. structured data
     for p in pages:
@@ -169,6 +263,33 @@ def detect_services(pages: list[dict], links: list[dict], *, home_path: str, sit
                         name = x.get("name") if isinstance(x, dict) else x
                         if isinstance(name, str):
                             add(name, "schema", p["url"], f"JSON-LD {k}", name)
+    # products, software and menus declared in structured data (a shop's few product lines, an app, a restaurant's cuisine / menu sections)
+    product_names: dict[str, str] = {}
+    for p in pages:
+        for b in p.get("jsonld") or []:
+            if not isinstance(b, dict):
+                continue
+            types = {str(t).lower() for t in (b.get("@type") if isinstance(b.get("@type"), list) else [b.get("@type")]) if t}
+            if types & {"product", "productgroup"} and isinstance(b.get("name"), str):
+                product_names.setdefault(b["name"], p["url"])
+            if types & SOFTWARE_TYPES:
+                if isinstance(b.get("applicationCategory"), str) and not b["applicationCategory"].lower().endswith("application"):
+                    add(b["applicationCategory"], "schema", p["url"], "JSON-LD applicationCategory", b["applicationCategory"], kind="software")
+                feats = b.get("featureList")
+                for f in (feats if isinstance(feats, list) else str(feats or "").split(",")):
+                    if isinstance(f, str) and 1 <= len(f.split()) <= 5:
+                        add(f, "schema", p["url"], "JSON-LD featureList", f, kind="software_feature")
+            cuisines = b.get("servesCuisine")
+            for c in (cuisines if isinstance(cuisines, list) else [cuisines]):
+                if isinstance(c, str):
+                    add(c, "schema", p["url"], "JSON-LD servesCuisine", c, kind="menu")
+            menu = b.get("hasMenu")
+            for sec in (menu.get("hasMenuSection") or [] if isinstance(menu, dict) else []):
+                if isinstance(sec, dict) and isinstance(sec.get("name"), str):
+                    add(sec["name"], "schema", p["url"], "JSON-LD hasMenuSection", sec["name"], kind="menu")
+    if 0 < len(product_names) <= 15:  # a catalogue of thousands of products is described by its categories, not by every product
+        for name, url in product_names.items():
+            add(name, "schema", url, "JSON-LD Product", name, kind="product")
     # which pages are dedicated, non-article business pages
     kinds = {}
     for p in pages:
@@ -196,7 +317,8 @@ def detect_services(pages: list[dict], links: list[dict], *, home_path: str, sit
             anchor_pages[(a, lk["target_url"].split("#")[0].rstrip("/").lower())].add(lk["source_url"])
     for (a, target), srcs in anchor_pages.items():
         share = len(srcs) / n_pages
-        if (share >= 0.3 or len(srcs) >= 3 and n_pages <= 8) and dedicated(target):
+        if (share >= 0.3 or len(srcs) >= 3 and n_pages <= 8) and target in by_url and (dedicated(target) or kind_from_url(target, shop)):
+            # shop categories, feature pages and menus are often short listing pages: their folder says what they are
             add(a, "menu", by_url[target]["url"], "menu link text", f"“{a}” links to this page from {len(srcs)} of {n_pages} pages", page=target)
     # 3. homepage services section
     if home is not None:
@@ -213,6 +335,13 @@ def detect_services(pages: list[dict], links: list[dict], *, home_path: str, sit
                 continue
             if in_section:
                 add(text, "homepage_section", home["url"], f"homepage heading under a services section (H{lvl})", text)
+    # 3b. subscription / pricing plans: short headings next to prices on the pricing page (compared later, never searched for)
+    for p in pages:
+        if PLAN_PAGE.match(urlsplit(p["url"]).path or "") and len(PRICE.findall(p.get("text") or "")) >= 2:
+            for h in [h if isinstance(h, dict) else {"text": h} for h in p.get("headings") or []][:30]:
+                t = _clean(h.get("text"))
+                if 1 <= len(t.split()) <= 3 and not PRICE.search(t) and not re.search(r"\b(faq|pricing|plans?|compare|questions)\b", t, re.I):
+                    add(t, "pricing", p["url"], "plan heading on the pricing page", t, kind="plan")
     # 4. dedicated page title / H1
     for p in pages:
         if dedicated(p["url"]) and (p.get("depth") or 0) <= 3:
@@ -224,13 +353,22 @@ def detect_services(pages: list[dict], links: list[dict], *, home_path: str, sit
     for f in found:
         k = key(f["name"], place_words | brand)
         ac = acronym(f["name"])
+        bare = bare_acronym(f["name"])
+        ini = initials(f["name"])
         g = next((g for g in groups if k == g["key"] or (f["page"] and f["page"] == g.get("page") and f["source"] in ("menu", "page_heading")
                                                          and g["sources"] & {"menu", "page_heading"})
-                  or (ac and frozenset({stem(ac)}) == g["key"]) or (g.get("acronym") and frozenset({stem(g["acronym"])}) == k)), None)
+                  or (ac and frozenset({stem(ac)}) == g["key"]) or (g.get("acronym") and frozenset({stem(g["acronym"])}) == k)
+                  # synonyms: "SEO" == "Search Engine Optimization", "PPC Management" == "Pay Per Click" (initials of the words)
+                  or (bare and bare in g["initials"] and _single(k)) or (ini & g["bare"] and _single(g["key"]))), None)
         if g is None:
-            g = {"key": k, "names": Counter(), "sources": set(), "evidence": [], "page": f["page"], "acronym": ac}
+            g = {"key": k, "names": Counter(), "sources": set(), "evidence": [], "page": f["page"], "acronym": ac, "initials": set(), "bare": set(),
+                 "kinds": Counter()}
             groups.append(g)
+        g["initials"] |= ini
+        if bare:
+            g["bare"].add(bare)
         g["names"][(f["source"], f["name"])] += 1
+        g["kinds"][f.get("kind") or "service"] += 1  # every finding votes: one stray folder does not relabel a service
         g["sources"].add(f["source"])
         g["page"] = g["page"] or f["page"]
         g["acronym"] = g["acronym"] or ac
@@ -248,12 +386,18 @@ def detect_services(pages: list[dict], links: list[dict], *, home_path: str, sit
         if conf < MIN_CONFIDENCE:
             continue
         # the clearest name: a menu label or schema name first, then the shortest heading
-        order = {"schema": 0, "menu": 1, "homepage_section": 2, "page_heading": 3}
+        order = {"schema": 0, "menu": 1, "homepage_section": 2, "pricing": 3, "page_heading": 4}
         name = sorted(g["names"], key=lambda sn: (order[sn[0]], len(sn[1])))[0][1]
-        svc = {"name": name, "confidence": conf, "sources": sorted(g["sources"], key=lambda s: order[s]),
+        originals = list(dict.fromkeys(n for _s, n in g["names"]))
+        svc = {"name": name, "normalized": normalized(name), "original": originals[0] if originals else name, "variants": originals[:5],
+               "method": "rule-based detection from the crawled pages (" + ", ".join(SOURCE_LABEL[s] for s in sorted(g["sources"], key=lambda s: order[s])) + ")",
+               "source_url": g["evidence"][0]["url"] if g["evidence"] else None,
+               "confidence": conf, "sources": sorted(g["sources"], key=lambda s: order[s]),
                "source_labels": [SOURCE_LABEL[s] for s in sorted(g["sources"], key=lambda s: order[s])],
                "evidence": g["evidence"][:5], "page": g["evidence"][0]["url"] if g["page"] is None else by_url.get(g["page"], {}).get("url"),
-               "primary_suggested": bool(g["page"]) and len(g["sources"]) >= 2 and conf >= 0.75}
+               "primary_suggested": bool(g["page"]) and len(g["sources"]) >= 2 and conf >= 0.75,
+               "kind": _vote_kind(g["kinds"], kind_from_url(g["page"], shop))}
+        svc["kind_label"] = KINDS[svc["kind"]]
         dpage = by_url.get(g["page"]) if g["page"] else None
         svc["verification"] = verification(svc, dpage, bool(dpage) and dedicated(dpage["url"]), g["key"])
         svc["status"] = svc["verification"]["status"]
@@ -337,7 +481,7 @@ def from_crawl(db, site, crawl_id: int | None = None) -> dict[str, Any]:
     crawl = latest_crawl(db, site.id) if crawl_id is None else None
     cid = crawl_id or (crawl.id if crawl else None)
     if cid is None:
-        return {"crawl_id": None, "services": [], "locations": [], "pages": 0}
+        return {"crawl_id": None, "services": [], "locations": [], "pages": 0, "business_model": business_model.from_website([], [], [])}
     owns = site_scope.matcher(db, site)
     rows = [p for p in db.scalars(select(Page).where(Page.crawl_id == cid, Page.is_html.is_(True), Page.status_code == 200)
                                   .order_by(Page.pagerank.desc()).limit(site_profile.MAX_PAGES)) if owns(p.url)]
@@ -357,4 +501,5 @@ def from_crawl(db, site, crawl_id: int | None = None) -> dict[str, Any]:
 
     services = detect_services(pages, links, home_path=hp, site_name=site.name, domain=registrable_domain(urlsplit(site.url).hostname or ""),
                                gsc_queries=queries, places=places)
-    return {"crawl_id": cid, "services": services, "locations": locs, "pages": len(pages)}
+    model = business_model.from_website(pages, links, services, home_path=hp)  # the same crawl: nothing is fetched again
+    return {"crawl_id": cid, "services": services, "locations": locs, "pages": len(pages), "business_model": model}

@@ -43,6 +43,8 @@ class ParsedPage:
     jsonld_errors: list[str] = field(default_factory=list)
     jsonld_blocks: list[str] = field(default_factory=list)  # raw <script type="application/ld+json"> contents (not stored with crawls)
     microdata_types: list[str] = field(default_factory=list)
+    microdata: list[dict] = field(default_factory=list)  # top-level Microdata items: {type, props}
+    rdfa_types: list[str] = field(default_factory=list)  # typeof values of RDFa elements (vocabulary prefix removed)
     lang: str | None = None
     viewport: str | None = None
     charset: str | None = None
@@ -63,6 +65,7 @@ class ParsedPage:
     inline_script_bytes: int = 0
     inline_style_bytes: int = 0
     iframes: int = 0
+    app_root_empty: str | None = None  # id/attribute of a JavaScript app container that is empty in the served HTML
     text: str = ""
     word_count: int = 0
     content_hash: str | None = None
@@ -145,6 +148,34 @@ def _flatten_jsonld(doc) -> list[dict]:
         else:
             out.append(doc)
     return out
+
+
+# Containers that JavaScript frameworks fill in the browser (React, Vue, Next.js, Nuxt, Gatsby, Svelte, Angular).
+_APP_ROOTS = ("//body//*[@id='root' or @id='app' or @id='__next' or @id='__nuxt' or @id='___gatsby' or @id='svelte' "
+              "or @data-reactroot or @ng-version]")
+
+
+def _microdata_items(doc) -> list[dict]:
+    """Top-level Microdata items with the property names that belong to each (not to items nested inside it)."""
+    items: list[dict] = []
+    for el in doc.xpath("//*[@itemscope][not(ancestor::*[@itemscope])]")[:20]:
+        props: list[str] = []
+        for prop in el.xpath(".//*[@itemprop]"):
+            owner = prop.xpath("ancestor::*[@itemscope][1]")
+            if owner and owner[0] is el:
+                props.extend((prop.get("itemprop") or "").split())
+        items.append({"type": (el.get("itemtype") or "").strip().split(" ")[0][:200] or None,
+                      "props": sorted(set(props))[:60]})
+    return items
+
+
+def _rdfa_type(value: str) -> str | None:
+    """'schema:Product', 'https://schema.org/Product' or 'Product' -> 'Product'."""
+    v = value.strip()
+    if not v:
+        return None
+    v = v.rstrip("/").rsplit("/", 1)[-1]
+    return v.split(":", 1)[-1][:100] or None
 
 
 _BLOCK_TAGS = {"br", "div", "p", "li", "ul", "ol", "section", "article", "header", "footer", "table", "tr", "td", "th", "figure", "figcaption",
@@ -318,6 +349,11 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
             if (form.get("action") or "").strip().lower().startswith("http://"):
                 page.insecure_forms += 1
     page.mixed_content = list(dict.fromkeys(page.mixed_content))[:50]
+    for el in doc.xpath(_APP_ROOTS)[:5]:
+        if not (el.text_content() or "").strip() and not el.xpath(".//img|.//picture|.//video|.//iframe"):
+            page.app_root_empty = el.get("id") and f"#{el.get('id')}" or next(
+                (f"[{a}]" for a in ("data-reactroot", "ng-version", "data-server-rendered") if el.get(a) is not None), "app root")
+            break
 
     for sc in doc.xpath('//script[translate(@type,"ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz")="application/ld+json"]'):
         raw = (sc.text or "").strip()
@@ -333,6 +369,10 @@ def parse_html(body: bytes, url: str, content_type_header: str = "") -> ParsedPa
     page.jsonld = page.jsonld[:60]
     page.microdata_types = list(dict.fromkeys(
         el.get("itemtype").strip() for el in doc.xpath("//*[@itemscope][@itemtype]")
+    ))[:40]
+    page.microdata = _microdata_items(doc)
+    page.rdfa_types = list(dict.fromkeys(
+        t for el in doc.xpath("//*[@typeof]") for t in (_rdfa_type(x) for x in (el.get("typeof") or "").split()) if t
     ))[:40]
 
     ids: dict[str, int] = {}

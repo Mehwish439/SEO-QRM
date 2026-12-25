@@ -13,9 +13,9 @@ from ..crawler.parser import hamming
 from ..crawler.sitemaps import SitemapReport
 from ..db import session_scope
 from ..models import Crawl, Issue, Link, LinkDecision, Page
-from . import site_health
+from . import site_health, technical_checks
 from .hreflang import language_of, locale_from_path
-from .rules import PAGE_PENALTY, RULES, SITE_PENALTY
+from .rules import PAGE_PENALTY, RULES, SITE_PENALTY, STAGE5_RULES
 from .schema_validator import all_types
 
 DEEP = 4
@@ -29,7 +29,7 @@ POST_RULES = {  # rules produced by this module; cleared before re-analysis
     "title_duplicate", "description_duplicate", "h1_duplicate", "duplicate_content", "near_duplicate_content",
     "canonical_broken", "canonical_chain", "hreflang_no_return", "hreflang_broken", "intl_duplicate",
     "sitemap_non_indexable", "not_in_sitemap",
-} | SITE_RULE_IDS
+} | SITE_RULE_IDS | STAGE5_RULES  # Stage 5 findings are all produced here (audit/technical_checks.py)
 
 
 def is_broken_external(status: int | None, error: str | None) -> bool:
@@ -70,6 +70,8 @@ def score_pages(db, crawl_id: int, pages: list) -> tuple:
         sev_counts[sev] += 1
         rule_counts[rule_id] += 1
         cat_counts[cat] += 1
+        if rule_id in STAGE5_RULES:
+            continue  # Stage 5 findings are listed, never scored (keeps scores comparable across crawls)
         if pid is None:
             site_penalty += SITE_PENALTY[sev]
         else:
@@ -183,7 +185,7 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
         cols = (Page.id, Page.url, Page.status_code, Page.error, Page.is_html, Page.redirect_to, Page.indexable,
                 Page.indexability_reason, Page.title, Page.meta_description, Page.h1, Page.canonical, Page.content_hash,
                 Page.simhash, Page.lang, Page.in_sitemap, Page.blocked_by_robots, Page.found_via, Page.word_count,
-                Page.response_ms, Page.content_type, Page.size_bytes)
+                Page.response_ms, Page.content_type, Page.size_bytes, Page.meta_robots)
         pages = [SimpleNamespace(**row._mapping) for row in db.execute(select(*cols).where(Page.crawl_id == crawl_id))]
         by_url = {p.url: p for p in pages}
         by_id = {p.id: p for p in pages}
@@ -410,14 +412,17 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
         schema_types = Counter()
         pages_with_schema = 0
         start_data: dict = {}
+        tech_data: dict[int, dict] = {}
         for pid, data in db.execute(select(Page.id, Page.data).where(Page.crawl_id == crawl_id, Page.is_html.is_(True))
                                     .execution_options(yield_per=500)):
             data = data or {}
             p = by_id[pid]
+            tech_data[pid] = technical_checks.extract(data)
             if p.url == start_url or (start is not None and final_of.get(start_url) == p.url):
                 start_data = data
-            if data.get("hreflang"):
-                hreflang_of[pid] = data["hreflang"]
+            alts = [a for a in data.get("hreflang") or [] if isinstance(a, dict) and a.get("href")]  # malformed entries skipped
+            if alts:
+                hreflang_of[pid] = alts
             types = all_types(data.get("jsonld") or [])
             if types or data.get("microdata_types"):
                 pages_with_schema += 1
@@ -500,6 +505,12 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
             if not start_data.get("favicon"):
                 add("favicon_missing", None, {})
 
+        # ---------------------------------------------------------------- Stage 5 technical findings (listed, never scored)
+        technical = technical_checks.run(db, crawl_id, SimpleNamespace(
+            pages=pages, by_url=by_url, start_url=start_url, sitemap=sitemap, limit_hit=limit_hit, page_data=tech_data,
+            redirect_rows=redirect_rows, origin_url=final_of.get(start_url, start_url), site_id=crawl.site_id,
+            own_site=crawl.competitor_id is None), add)
+
         # ---------------------------------------------------------------- persist issues, score
         for i in range(0, len(issues), 2000):
             db.execute(insert(Issue), issues[i : i + 2000])
@@ -555,6 +566,7 @@ def analyse_crawl(crawl_id: int, *, sitemap: SitemapReport | None = None, site_c
                         "not_crawled": [u for u in sitemap.urls if u not in by_url][:200]},
             "site_checks": site_checks,
             "limit_reached": limit_hit,
+            "technical": technical,
             "scoring": SCORING_TEXT,
         }
         crawl.stats = stats

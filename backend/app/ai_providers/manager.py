@@ -187,18 +187,49 @@ def set_fallback(db: Session, user: User, task: str, provider: str | None, model
 
 
 def _attach_fallback(db: Session, user: User, task: str, cfg: dict) -> None:
-    fb = db.scalar(select(AiTaskFallback).where(AiTaskFallback.owner_id == user.id, AiTaskFallback.task == task, AiTaskFallback.enabled.is_(True)))
-    if fb is None:
-        return
-    try:
-        fcfg = _privacy_check(db, _config_for(db, user, fb.provider, fb.model))
-    except AIConfigError as exc:
-        cfg["_fallback_error"] = str(exc)
-        return
-    if (fcfg.get("provider"), fcfg.get("model")) == (cfg.get("provider"), cfg.get("model")):
-        cfg["_fallback_error"] = "The fallback is the same provider and model as the routed one."
-        return
-    cfg["_fallback"] = fcfg
+    """Attach the fallback chain: the task's own fallback, then the fallback for all tasks (``*``). A fallback on the same provider as
+    the route is skipped (same account: it is rate limited or rejected together with the route), and so is one that is not usable."""
+    rows = {r.task: r for r in db.scalars(select(AiTaskFallback).where(AiTaskFallback.owner_id == user.id, AiTaskFallback.enabled.is_(True),
+                                                                          AiTaskFallback.task.in_((task, DEFAULT_TASK))))}
+    chain: list[dict] = []
+    skipped: list[str] = []
+    for t in (task, DEFAULT_TASK):
+        fb = rows.get(t)
+        if fb is None:
+            continue
+        scope = "this task" if t == task else "all tasks"
+        label = CATALOG[fb.provider].label if fb.provider in CATALOG else fb.provider
+        if fb.provider == cfg.get("provider"):
+            skipped.append(f"The fallback for {scope} ({label}) is the same provider and account as the task's route, so it cannot help when "
+                           "that provider is rate limited or rejects the key; it is skipped.")
+            continue
+        if any(c.get("provider") == fb.provider for c in chain):
+            continue
+        try:
+            chain.append(_privacy_check(db, _config_for(db, user, fb.provider, fb.model)))
+        except AIConfigError as exc:
+            skipped.append(f"The fallback for {scope} ({label}) cannot be used: {exc}")
+    if chain:
+        cfg["_fallback"], cfg["_fallbacks"] = chain[0], chain
+    if skipped:
+        cfg["_fallback_error"] = " ".join(skipped)
+
+
+def fallback_review(db: Session, user: User, tasks: dict[str, str]) -> list[dict]:
+    """For every AI task: the provider that answers it and the fallbacks that would really be used (no keys)."""
+    out = []
+    for task, spec in tasks.items():
+        label = spec.get("label", task) if isinstance(spec, dict) else str(spec)  # ai.TASKS values are {label, needs, instruction}
+        try:
+            cfg = resolve(db, user, task)
+        except AIConfigError as exc:
+            out.append({"task": task, "label": label, "primary": None, "fallbacks": [], "state": "error", "note": str(exc)})
+            continue
+        chain = [{"provider": c.get("provider"), "model": c.get("model")} for c in cfg.get("_fallbacks") or []]
+        state = "ok" if chain else ("misconfigured" if cfg.get("_fallback_error") else "no_fallback")
+        out.append({"task": task, "label": label, "primary": {"provider": cfg.get("provider"), "model": cfg.get("model")}, "fallbacks": chain,
+                    "state": state, "note": cfg.get("_fallback_error")})
+    return out
 
 
 def _resolve(db: Session, user: User, task: str, provider: str | None, model: str | None) -> dict:

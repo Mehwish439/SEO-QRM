@@ -49,7 +49,7 @@ def test_migration_0012_is_additive_and_reversible():
     before = con.execute("select * from opt_changes").fetchall()
     con.close()
 
-    alembic("upgrade", "head")
+    alembic("upgrade", "0012")
     con = sqlite3.connect(db_path)
     assert con.execute("select version_num from alembic_version").fetchone() == ("0012",)
     assert {"ai_runs", "ai_task_fallbacks", "site_profiles"} <= {r[0] for r in con.execute("select name from sqlite_master where type='table'")}

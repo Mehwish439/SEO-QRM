@@ -19,7 +19,7 @@ export const AREA_ICON: Record<string, ReactNode> = {
   images: <ImageIcon className="h-4 w-4" />,
 };
 
-const toneText = { good: "text-emerald-700 dark:text-emerald-400", warn: "text-amber-700 dark:text-amber-400", bad: "text-red-700 dark:text-red-400", none: "text-slate-500" };
+const toneText = { good: "text-emerald-700 dark:text-emerald-400", warn: "text-amber-700 dark:text-amber-400", bad: "text-red-700 dark:text-red-400", none: "text-fg-muted" };
 
 /** Large score ring with one decimal, as stored. */
 export function BigScore({ score, size = 128 }: { score: number | null | undefined; size?: number }) {
@@ -36,16 +36,16 @@ export function BigScore({ score, size = 128 }: { score: number | null | undefin
           strokeDasharray={c} strokeDashoffset={c * (1 - pct)} className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none" />
       </svg>
       <div className="absolute text-center">
-        <div className="text-3xl font-semibold tabular-nums tracking-tight text-slate-900 dark:text-slate-50">{score === null || score === undefined ? "–" : fmtNum(score, 1)}</div>
-        <div className="text-xs text-slate-500 dark:text-slate-400">out of 100</div>
+        <div className="text-[28px] font-semibold tabular-nums tracking-tight text-fg">{score === null || score === undefined ? "–" : fmtNum(score, 1)}</div>
+        <div className="text-xs text-fg-muted">out of 100</div>
       </div>
     </div>
   );
 }
 
 export function Delta({ value, unit = "" }: { value: number | null; unit?: string }) {
-  if (value === null) return <span className="text-slate-400">–</span>;
-  if (Math.abs(value) < 0.05) return <span className="inline-flex items-center gap-1 text-slate-500"><Minus className="h-3.5 w-3.5" />no change</span>;
+  if (value === null) return <span className="text-fg-subtle">–</span>;
+  if (Math.abs(value) < 0.05) return <span className="inline-flex items-center gap-1 text-fg-muted"><Minus className="h-3.5 w-3.5" />no change</span>;
   const up = value > 0;
   const Icon = up ? TrendingUp : TrendingDown;
   return (
@@ -58,7 +58,7 @@ export function Delta({ value, unit = "" }: { value: number | null; unit?: strin
 /** Horizontal bar of issue counts per severity (labels carry the meaning; colour is secondary). */
 export function SeverityBar({ counts, className }: { counts: Record<string, number>; className?: string }) {
   const total = SEVERITIES.reduce((a, s) => a + (counts[s] ?? 0), 0);
-  if (!total) return <div className={clsx("h-1.5 rounded-full bg-slate-100 dark:bg-slate-800", className)} />;
+  if (!total) return <div className={clsx("h-1.5 rounded-full bg-surface-3", className)} />;
   return (
     <div className={clsx("flex h-1.5 gap-0.5 overflow-hidden rounded-full", className)} role="img"
       aria-label={SEVERITIES.map((s) => `${counts[s] ?? 0} ${s}`).join(", ")}>
@@ -87,9 +87,9 @@ export function ScoreOverview({ crawl, bySeverity, siteUrl, previous, breakdown,
         </div>
         <div className="min-w-0 space-y-3">
           <div>
-            <p className="text-sm text-slate-600 dark:text-slate-300">{health.text}</p>
-            {crawl.health?.legacy && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{crawl.health.provenance_note} Audits run from now on use Site Health v2.</p>}
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-fg-muted">{health.text}</p>
+            {crawl.health?.legacy && <p className="mt-0.5 text-xs text-fg-muted">{crawl.health.provenance_note} Audits run from now on use Site Health v2.</p>}
+            <p className="mt-0.5 text-xs text-fg-muted">
               <Url href={siteUrl} /> · audited {fmtDateTime(crawl.finished_at)} · crawl #{crawl.id}
             </p>
           </div>
@@ -101,22 +101,22 @@ export function ScoreOverview({ crawl, bySeverity, siteUrl, previous, breakdown,
           </dl>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {SEVERITIES.map((s) => (
-              <div key={s} className="rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-800">
-                <div className="flex items-center gap-1.5 text-xs capitalize text-slate-500 dark:text-slate-400">
+              <div key={s} className="rounded-lg border border-line px-3 py-1.5">
+                <div className="flex items-center gap-1.5 text-xs capitalize text-fg-muted">
                   <span className="h-2 w-2 rounded-full" style={{ background: SEVERITY_COLOR[s] }} aria-hidden />{s}
                 </div>
-                <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100">{fmtInt(bySeverity[s] ?? 0)}</div>
+                <div className="text-base font-semibold tabular-nums text-fg">{fmtInt(bySeverity[s] ?? 0)}</div>
               </div>
             ))}
           </div>
         </div>
       </div>
       <button onClick={() => setOpen(!open)} aria-expanded={open}
-        className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-left text-sm font-medium text-brand-700 hover:bg-slate-50 dark:border-slate-800 dark:text-brand-300 dark:hover:bg-slate-800/40">
+        className="flex w-full items-center gap-2 border-t border-line px-4 py-2 text-left text-sm font-medium text-brand-700 hover:bg-surface-2 dark:text-brand-300">
         <Calculator className="h-4 w-4" /> How was this score calculated?
         <ChevronDown className={clsx("ml-auto h-4 w-4 transition-transform", open && "rotate-180")} />
       </button>
-      {open && <div className="border-t border-slate-100 p-4 dark:border-slate-800"><ScoreCalculation crawl={crawl} breakdown={breakdown} state={breakdownState} /></div>}
+      {open && <div className="border-t border-line p-4"><ScoreCalculation crawl={crawl} breakdown={breakdown} state={breakdownState} /></div>}
     </Card>
   );
 }
@@ -124,9 +124,9 @@ export function ScoreOverview({ crawl, bySeverity, siteUrl, previous, breakdown,
 function Fact({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100">{value}</dd>
-      {hint && <dd className="text-xs text-slate-500 dark:text-slate-400">{hint}</dd>}
+      <dt className="text-xs text-fg-muted">{label}</dt>
+      <dd className="text-base font-semibold tabular-nums text-fg">{value}</dd>
+      {hint && <dd className="text-xs text-fg-muted">{hint}</dd>}
     </div>
   );
 }
@@ -140,15 +140,15 @@ export function ScoreCalculation({ crawl, breakdown, state }: { crawl: any; brea
   const top = showAll ? all : all.slice(0, 10);
   return (
     <div className="space-y-3 text-sm">
-      <ol className="space-y-2 text-slate-700 dark:text-slate-300">
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">1. Each page starts at 100.</span> Every distinct problem on the page removes points by severity:
+      <ol className="space-y-2 text-fg">
+        <li><span className="font-medium text-fg">1. Each page starts at 100.</span> Every distinct problem on the page removes points by severity:
           {" "}{SEVERITIES.map((s) => `${s} ${PAGE_PENALTY[s]}`).join(" · ")}. A problem counts once per page, however often it appears there.</li>
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">2. Page scores are averaged.</span> {fmtInt(b.scoredPages)} pages count;
+        <li><span className="font-medium text-fg">2. Page scores are averaged.</span> {fmtInt(b.scoredPages)} pages count;
           {" "}{fmtInt(b.unscoredPages)} do not (redirects, pages that gave no clear answer, and missing pages already counted on the pages linking to them).
           {b.avgPageScore !== null && <> Average page score: <b className="tabular-nums">{fmtNum(b.avgPageScore, 2)}</b>.</>}</li>
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">3. Site-wide problems are subtracted once:</span>
+        <li><span className="font-medium text-fg">3. Site-wide problems are subtracted once:</span>
           {" "}{SEVERITIES.map((s) => `${s} ${SITE_PENALTY[s]}`).join(" · ")}. This crawl: <b className="tabular-nums">−{fmtNum(b.sitePenalty, 1)}</b>.</li>
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">Result:</span>{" "}
+        <li><span className="font-medium text-fg">Result:</span>{" "}
           <span className="tabular-nums">{fmtNum(b.avgPageScore, 2)} − {fmtNum(b.sitePenalty, 1)} = <b>{fmtNum(b.computedScore, 1)}</b></span>
           {b.reconciled
             ? <span className="ml-2 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" />matches the stored score</span>
@@ -156,16 +156,16 @@ export function ScoreCalculation({ crawl, breakdown, state }: { crawl: any; brea
         </li>
       </ol>
       <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Where the {fmtNum(100 - (b.computedScore ?? 0), 1)} points went</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">Where the {fmtNum(100 - (b.computedScore ?? 0), 1)} points went</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500 dark:text-slate-400"><tr>
+            <thead className="text-xs text-fg-muted"><tr>
               <th className="py-1.5 pr-3 font-medium">Problem</th><th className="py-1.5 pr-3 font-medium">Severity</th>
               <th className="py-1.5 pr-3 text-right font-medium">Pages counted</th><th className="py-1.5 text-right font-medium">Points</th></tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-line">
               {top.map((r) => (
                 <tr key={r.id}>
-                  <td className="py-1.5 pr-3"><Link to={`/audit/issues/${r.id}`} className="text-slate-800 hover:underline dark:text-slate-200">{r.title}</Link></td>
+                  <td className="py-1.5 pr-3"><Link to={`/audit/issues/${r.id}`} className="text-fg hover:underline">{r.title}</Link></td>
                   <td className="py-1.5 pr-3"><SeverityBadge severity={r.severity} /></td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{r.scope === "site" ? "site-wide" : fmtInt(r.pagesScored)}</td>
                   <td className="py-1.5 text-right font-medium tabular-nums">−{fmtPoints(r.points)}</td>
@@ -179,7 +179,7 @@ export function ScoreCalculation({ crawl, breakdown, state }: { crawl: any; brea
             {showAll ? "Show the top 10 only" : `Show all ${all.length} problems`}
           </button>
         )}
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Points = penalty × pages counted ÷ {fmtInt(b.scoredPages)} scored pages. Figures are rounded; they add up to the full deduction.</p>
+        <p className="mt-2 text-xs text-fg-muted">Points = penalty × pages counted ÷ {fmtInt(b.scoredPages)} scored pages. Figures are rounded; they add up to the full deduction.</p>
       </div>
     </div>
   );
@@ -196,26 +196,26 @@ export function AreaCards({ breakdown, onOpenArea }: { breakdown: Breakdown; onO
           const main = a.rules.filter((r) => !UNVERIFIED_RULES.has(r.id)).slice(0, 2);
           return (
             <button key={a.id} onClick={() => onOpenArea(a.id)}
-              className="group flex flex-col rounded-lg border border-slate-200 p-3 text-left transition hover:border-brand-400 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-slate-800">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <span className="text-slate-500 dark:text-slate-400">{AREA_ICON[a.id]}</span>{a.label}
+              className="group flex flex-col rounded-lg border border-line p-3 text-left transition hover:border-brand-400 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+              <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+                <span className="text-fg-muted">{AREA_ICON[a.id]}</span>{a.label}
                 <ArrowRight className="ml-auto h-3.5 w-3.5 text-slate-300 transition group-hover:text-brand-500" />
               </div>
               <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">{a.points ? `−${fmtPoints(a.points)}` : "0"}</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">pts · {fmtInt(a.issues)} issue{a.issues === 1 ? "" : "s"}</span>
-                <span className="ml-auto text-[11px] tabular-nums text-slate-500 dark:text-slate-400" title="Share of total deduction">{Math.round((a.points / totalPts) * 100)}%</span>
+                <span className="text-lg font-semibold tabular-nums text-fg">{a.points ? `−${fmtPoints(a.points)}` : "0"}</span>
+                <span className="text-xs text-fg-muted">pts · {fmtInt(a.issues)} issue{a.issues === 1 ? "" : "s"}</span>
+                <span className="ml-auto text-[11px] tabular-nums text-fg-muted" title="Share of total deduction">{Math.round((a.points / totalPts) * 100)}%</span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-label={`${a.label}: share of total deduction`}
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-label={`${a.label}: share of total deduction`}
                 aria-valuenow={Math.round((a.points / totalPts) * 100)} aria-valuemin={0} aria-valuemax={100}>
                 <div className="h-full rounded-full bg-slate-500 transition-[width] duration-500 dark:bg-slate-400" style={{ width: `${(a.points / totalPts) * 100}%` }} />
               </div>
               <SeverityBar counts={a.bySeverity} className="mt-1.5" />
-              <ul className="mt-1.5 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+              <ul className="mt-1.5 space-y-0.5 text-xs text-fg-muted">
                 {main.length ? main.map((r) => <li key={r.id} className="truncate">• {r.title} ({fmtInt(r.count)})</li>)
-                  : <li className="text-slate-400">No problems found here</li>}
+                  : <li className="text-fg-subtle">No problems found here</li>}
               </ul>
-              {main[0] && <p className="mt-1 line-clamp-1 text-xs text-slate-500 dark:text-slate-400" title={main[0].fix}><span className="font-medium">Next: </span>{main[0].fix}</p>}
+              {main[0] && <p className="mt-1 line-clamp-1 text-xs text-fg-muted" title={main[0].fix}><span className="font-medium">Next: </span>{main[0].fix}</p>}
             </button>
           );
         })}
@@ -237,24 +237,24 @@ export function FixFirst({ breakdown, siteId }: { breakdown: Breakdown; siteId: 
   return (
     <Card title="What should I fix first?" padded={false} description="Ranked by score points removed, then pages affected and severity"
       actions={<Tooltip text="“Points” is this problem's share of the current score deduction; fixing it removes that deduction at the next audit. Rankings depend on many other factors. Effort labels are estimates." />}>
-      {!ranked.length ? <div className="p-4 text-sm text-slate-500">Nothing that affects the score was found.</div> : (
-        <ol className="divide-y divide-slate-100 dark:divide-slate-800">
+      {!ranked.length ? <div className="p-4 text-sm text-fg-muted">Nothing that affects the score was found.</div> : (
+        <ol className="divide-y divide-line">
           {ranked.map((r, i) => (
             <li key={r.id} className="grid gap-x-3 gap-y-1 px-3.5 py-2.5 sm:grid-cols-[1.5rem_1fr_auto]">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{i + 1}</span>
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-surface-3 text-xs font-semibold text-fg">{i + 1}</span>
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link to={`/audit/issues/${r.id}`} className="font-semibold text-slate-900 hover:underline dark:text-slate-100">{r.title}</Link>
+                  <Link to={`/audit/issues/${r.id}`} className="font-semibold text-fg hover:underline">{r.title}</Link>
                   <SeverityBadge severity={r.severity} />
                   {effort[r.id] && <Badge tone={EFFORT_TONE[effort[r.id]]} title="Heuristic estimate from the issue type">{effort[r.id]} fix (estimate)</Badge>}
                 </div>
-                <p className="text-sm text-slate-700 dark:text-slate-300">{plainText(r)}</p>
-                <p className="text-sm text-slate-600 dark:text-slate-400"><span className="font-medium text-slate-700 dark:text-slate-300">Fix: </span>{r.fix}</p>
-                <Details summary="Why it matters"><p className="text-sm text-slate-600 dark:text-slate-400">{r.description}</p></Details>
+                <p className="text-sm text-fg">{plainText(r)}</p>
+                <p className="text-sm text-fg-muted"><span className="font-medium text-fg">Fix: </span>{r.fix}</p>
+                <Details summary="Why it matters"><p className="text-sm text-fg-muted">{r.description}</p></Details>
               </div>
               <div className="text-sm sm:text-right">
-                <div className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{r.scope === "site" ? "Site-wide" : `${fmtInt(r.pagesTotal)} page${r.pagesTotal === 1 ? "" : "s"}`}</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">−{fmtPoints(r.points)} points</div>
+                <div className="font-semibold tabular-nums text-fg">{r.scope === "site" ? "Site-wide" : `${fmtInt(r.pagesTotal)} page${r.pagesTotal === 1 ? "" : "s"}`}</div>
+                <div className="text-xs text-fg-muted">−{fmtPoints(r.points)} points</div>
                 <Link to={`/audit/issues/${r.id}`} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">See pages <ArrowRight className="h-3 w-3" /></Link>
               </div>
             </li>

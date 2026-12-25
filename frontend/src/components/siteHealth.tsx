@@ -17,9 +17,9 @@ const STATUS_TONE: Record<string, string> = { complete: "green", provisional: "a
 const TIER_TONE: Record<Tier, string> = { error: "red", warning: "amber", notice: "blue", not_verified: "gray" };
 const TIER_TEXT: Record<Tier, string> = {
   error: "text-red-600 dark:text-red-400", warning: "text-amber-600 dark:text-amber-400", notice: "text-blue-600 dark:text-blue-400",
-  not_verified: "text-slate-500 dark:text-slate-400",
+  not_verified: "text-fg-muted",
 };
-const toneText = { good: "text-emerald-700 dark:text-emerald-400", warn: "text-amber-700 dark:text-amber-400", bad: "text-red-700 dark:text-red-400", none: "text-slate-500" };
+const toneText = { good: "text-emerald-700 dark:text-emerald-400", warn: "text-amber-700 dark:text-amber-400", bad: "text-red-700 dark:text-red-400", none: "text-fg-muted" };
 
 /** "Site Health v2 · Provisional" or "Legacy v1 score": always shown next to a score so the two are never confused. */
 export function ScoreLabel({ health, className }: { health: HealthSummary | null | undefined; className?: string }) {
@@ -50,23 +50,23 @@ export function SiteHealthOverview({ crawl, sh, siteUrl, breakdown }: { crawl: a
       <div className="grid gap-5 p-4 md:grid-cols-[auto_1fr]">
         <div className="flex flex-col items-center gap-1" data-testid="site-health-score">
           <BigScore score={s.score} />
-          {s.score === null ? <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">Not available</span>
+          {s.score === null ? <span className="text-sm font-semibold text-fg-muted">Not available</span>
             : <span className={clsx("text-sm font-semibold", toneText[band.tone])}>{band.label}</span>}
           <ScoreLabel health={s} className="justify-center" />
         </div>
         <div className="min-w-0 space-y-3">
           <div>
-            <p className="text-sm text-slate-600 dark:text-slate-300">{s.score === null ? s.status_reason : band.text}</p>
+            <p className="text-sm text-fg-muted">{s.score === null ? s.status_reason : band.text}</p>
             {s.status === "provisional" && <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-400">Provisional: {s.status_reason}</p>}
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400"><Url href={siteUrl} /> · audited {fmtDateTime(crawl.finished_at)} · crawl #{crawl.id}</p>
+            <p className="mt-0.5 text-xs text-fg-muted"><Url href={siteUrl} /> · audited {fmtDateTime(crawl.finished_at)} · crawl #{crawl.id}</p>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Issue types by tier">
             {(["error", "warning", "notice", "not_verified"] as Tier[]).map((t) => (
-              <div key={t} className="rounded-lg border border-slate-200 px-3 py-1.5 dark:border-slate-800">
+              <div key={t} className="rounded-lg border border-line px-3 py-1.5">
                 <div className={clsx("text-xs font-semibold", TIER_TEXT[t])}>{TIER_LABEL[t]}</div>
-                <div className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100">{fmtInt(rec.counts[t]?.types ?? 0)}
-                  <span className="ml-1 text-xs font-normal text-slate-500">type{(rec.counts[t]?.types ?? 0) === 1 ? "" : "s"}</span></div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">{t === "notice" ? "never reduce the score" : t === "not_verified" ? "not counted as checked" : `${fmtInt(rec.counts[t]?.findings ?? 0)} affected URLs`}</div>
+                <div className="text-base font-semibold tabular-nums text-fg">{fmtInt(rec.counts[t]?.types ?? 0)}
+                  <span className="ml-1 text-xs font-normal text-fg-muted">type{(rec.counts[t]?.types ?? 0) === 1 ? "" : "s"}</span></div>
+                <div className="text-[11px] text-fg-muted">{t === "notice" ? "never reduce the score" : t === "not_verified" ? "not counted as checked" : `${fmtInt(rec.counts[t]?.findings ?? 0)} affected URLs`}</div>
               </div>
             ))}
           </div>
@@ -79,18 +79,18 @@ export function SiteHealthOverview({ crawl, sh, siteUrl, breakdown }: { crawl: a
               hint={<span>Previous formula, used in competitor comparison <Tooltip text="Competitor screens compare websites with the legacy v1 score, on both sides, so that comparison stays like-for-like. It is not Site Health v2." /></span>} />
           </dl>
           {s.adjusted && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Adjusted after {fmtInt(s.adjustments)} re-check{s.adjustments === 1 ? "" : "s"}. Original score at completion: <b className="tabular-nums">{scoreText({ ...s, score: s.original_score })}</b> (kept unchanged).
             </p>
           )}
         </div>
       </div>
       <button onClick={() => setOpen(!open)} aria-expanded={open}
-        className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-left text-sm font-medium text-brand-700 hover:bg-slate-50 dark:border-slate-800 dark:text-brand-300 dark:hover:bg-slate-800/40">
+        className="flex w-full items-center gap-2 border-t border-line px-4 py-2 text-left text-sm font-medium text-brand-700 hover:bg-surface-2 dark:text-brand-300">
         <Calculator className="h-4 w-4" /> How was this score calculated?
         <ChevronDown className={clsx("ml-auto h-4 w-4 transition-transform", open && "rotate-180")} />
       </button>
-      {open && <div className="border-t border-slate-100 p-4 dark:border-slate-800"><HealthCalculation sh={sh} breakdown={breakdown} /></div>}
+      {open && <div className="border-t border-line p-4"><HealthCalculation sh={sh} breakdown={breakdown} /></div>}
     </Card>
   );
 }
@@ -105,9 +105,9 @@ function ChangeText({ change }: { change: HealthChange | null }) {
 function Fact({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100">{value}</dd>
-      {hint && <dd className="text-xs text-slate-500 dark:text-slate-400">{hint}</dd>}
+      <dt className="text-xs text-fg-muted">{label}</dt>
+      <dd className="text-base font-semibold tabular-nums text-fg">{value}</dd>
+      {hint && <dd className="text-xs text-fg-muted">{hint}</dd>}
     </div>
   );
 }
@@ -120,14 +120,14 @@ export function HealthCalculation({ sh, breakdown }: { sh: SiteHealthPayload; br
   const w = rec.weights;
   return (
     <div className="space-y-3 text-sm">
-      <ol className="space-y-2 text-slate-700 dark:text-slate-300">
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">1. Each issue type counts once.</span> Repeats on the same page, or across pages, do not multiply it.</li>
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">2. Errors and Warnings deduct by severity and spread:</span> weight × (0.5 + 0.5 × √share of the {fmtInt(rec.scored_pages)} scored pages).
+      <ol className="space-y-2 text-fg">
+        <li><span className="font-medium text-fg">1. Each issue type counts once.</span> Repeats on the same page, or across pages, do not multiply it.</li>
+        <li><span className="font-medium text-fg">2. Errors and Warnings deduct by severity and spread:</span> weight × (0.5 + 0.5 × √share of the {fmtInt(rec.scored_pages)} scored pages).
           Weights: critical {w.critical} · high {w.high} · medium {w.medium} · low {w.low}. One page costs half the weight; every page costs the full weight. Site-wide checks count as every page.</li>
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">3. Notices and unverified findings never deduct,</span> and URLs that could not be checked are never counted as checked.</li>
-        <li><span className="font-medium text-slate-900 dark:text-slate-100">Result:</span>{" "}
+        <li><span className="font-medium text-fg">3. Notices and unverified findings never deduct,</span> and URLs that could not be checked are never counted as checked.</li>
+        <li><span className="font-medium text-fg">Result:</span>{" "}
           <span className="tabular-nums">100 − {fmtNum(rec.points_total, 1)} = <b>{rec.computed_score === null ? "Not available" : fmtNum(rec.computed_score, 1)}</b></span>
-          {rec.score === null && rec.computed_score !== null && <span className="ml-1 text-xs text-slate-500">(not shown as the score: {rec.status_reason})</span>}
+          {rec.score === null && rec.computed_score !== null && <span className="ml-1 text-xs text-fg-muted">(not shown as the score: {rec.status_reason})</span>}
           {breakdown && (breakdown.reconciled
             ? <span className="ml-2 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" />matches the stored score</span>
             : <span className="ml-2 inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><AlertTriangle className="h-3.5 w-3.5" />the parts do not add up to the stored score</span>)}
@@ -135,20 +135,20 @@ export function HealthCalculation({ sh, breakdown }: { sh: SiteHealthPayload; br
       </ol>
       {all.length > 0 && (
         <div>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Top issues affecting the score</h3>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">Top issues affecting the score</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="text-xs text-slate-500 dark:text-slate-400"><tr>
+              <thead className="text-xs text-fg-muted"><tr>
                 <th className="py-1.5 pr-3 font-medium">Issue type</th><th className="py-1.5 pr-3 font-medium">Tier</th>
                 <th className="py-1.5 pr-3 text-right font-medium">Pages</th><th className="py-1.5 pr-3 text-right font-medium">Weight × spread</th>
                 <th className="py-1.5 text-right font-medium">Points</th></tr></thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-line">
                 {top.map((d) => (
                   <tr key={d.rule}>
-                    <td className="py-1.5 pr-3"><Link to={`/audit/issues/${d.rule}`} className="text-slate-800 hover:underline dark:text-slate-200">{d.title}</Link></td>
+                    <td className="py-1.5 pr-3"><Link to={`/audit/issues/${d.rule}`} className="text-fg hover:underline">{d.title}</Link></td>
                     <td className="py-1.5 pr-3"><Badge tone={TIER_TONE[d.tier]}>{TIER_ONE[d.tier]} · {d.severity}</Badge></td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{d.site_wide ? "site-wide" : fmtInt(d.affected)}</td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums text-slate-500">{d.weight} × {d.factor.toFixed(2)}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums text-fg-muted">{d.weight} × {d.factor.toFixed(2)}</td>
                     <td className="py-1.5 text-right font-medium tabular-nums">−{fmtPoints(d.points)}</td>
                   </tr>
                 ))}
@@ -160,17 +160,17 @@ export function HealthCalculation({ sh, breakdown }: { sh: SiteHealthPayload; br
               {showAll ? "Show the top 10 only" : `Show all ${all.length} issue types`}
             </button>
           )}
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Points are rounded to 0.1; the score is calculated from the unrounded values.</p>
+          <p className="mt-2 text-xs text-fg-muted">Points are rounded to 0.1; the score is calculated from the unrounded values.</p>
         </div>
       )}
       {rec.notices.length > 0 && (
-        <p className="text-xs text-slate-600 dark:text-slate-400"><b>Notices (no effect on the score):</b> {rec.notices.map((n) => `${n.title} (${n.site_wide ? "site-wide" : fmtInt(n.affected)})`).join(" · ")}</p>
+        <p className="text-xs text-fg-muted"><b>Notices (no effect on the score):</b> {rec.notices.map((n) => `${n.title} (${n.site_wide ? "site-wide" : fmtInt(n.affected)})`).join(" · ")}</p>
       )}
       {rec.not_verified.length > 0 && (
-        <p className="text-xs text-slate-600 dark:text-slate-400"><b>Not verified (no effect on the score, not counted as checked):</b> {rec.not_verified.map((n) => `${n.title} (${fmtInt(n.affected)})`).join(" · ")}</p>
+        <p className="text-xs text-fg-muted"><b>Not verified (no effect on the score, not counted as checked):</b> {rec.not_verified.map((n) => `${n.title} (${fmtInt(n.affected)})`).join(" · ")}</p>
       )}
       <AdjustmentLog sh={sh} />
-      <p className="text-xs text-slate-500 dark:text-slate-400">{sh.formula}</p>
+      <p className="text-xs text-fg-muted">{sh.formula}</p>
     </div>
   );
 }
@@ -179,9 +179,9 @@ function AdjustmentLog({ sh }: { sh: SiteHealthPayload }) {
   const adj = sh.detail?.adjustments ?? [];
   if (!adj.length) return null;
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300"><History className="h-3.5 w-3.5" />Changes after the crawl completed (the original record is kept)</div>
-      <ul className="space-y-0.5 text-xs text-slate-600 dark:text-slate-400">
+    <div className="rounded-lg border border-line p-3">
+      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-fg-muted"><History className="h-3.5 w-3.5" />Changes after the crawl completed (the original record is kept)</div>
+      <ul className="space-y-0.5 text-xs text-fg-muted">
         <li>Original at completion: <b className="tabular-nums">{sh.detail!.original.score === null ? "Not available" : fmtNum(sh.detail!.original.score, 1)}</b></li>
         {adj.map((a: any, i: number) => (
           <li key={i}>{fmtDateTime(a.at)} · {a.reason}{a.url ? <> · <span className="break-all">{a.url}</span></> : null}: {a.v2_before === null ? "Not available" : fmtNum(a.v2_before, 1)} → <b>{a.v2_after === null ? "Not available" : fmtNum(a.v2_after, 1)}</b></li>
@@ -204,29 +204,29 @@ export function CoverageCard({ rec }: { rec: HealthRecord }) {
   return (
     <Card title="Crawl coverage" description="Every discovered URL counts. Only URLs checked successfully count as assessed."
       actions={<Badge tone={STATUS_TONE[rec.status]}>{STATUS_LABEL[rec.status]}</Badge>}>
-      <div className="mb-1 flex justify-between text-xs text-slate-600 dark:text-slate-300">
+      <div className="mb-1 flex justify-between text-xs text-fg-muted">
         <span>Assessment coverage</span><span className="tabular-nums"><b>{fmtInt(c.assessed)}</b> of {fmtInt(c.discovered)} discovered URLs · {c.percent === null ? "Not available" : `${fmtNum(c.percent, 1)}%`}</span>
       </div>
-      <div className="flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-label="Assessment coverage"
+      <div className="flex h-2 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-label="Assessment coverage"
         aria-valuenow={c.percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-full bg-accent-600" style={{ width: `${c.percent ?? 0}%` }} />
       </div>
-      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Complete at 90% or more with no page limit reached · Provisional from 50% · Not available below 50%.</p>
+      <p className="mt-1 text-[11px] text-fg-muted">Complete at 90% or more with no page limit reached · Provisional from 50% · Not available below 50%.</p>
       <dl className="mt-3 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
         {rows.map(([label, v, help]) => (
-          <div key={label} className="flex items-center justify-between gap-2 rounded-md px-2 py-1 odd:bg-slate-50 dark:odd:bg-slate-800/40">
-            <dt className="text-slate-600 dark:text-slate-300" title={help}>{label}</dt><dd className="font-semibold tabular-nums">{typeof v === "number" ? fmtInt(v) : v}</dd>
+          <div key={label} className="flex items-center justify-between gap-2 rounded-md px-2 py-1 odd:bg-surface-2">
+            <dt className="text-fg-muted" title={help}>{label}</dt><dd className="font-semibold tabular-nums">{typeof v === "number" ? fmtInt(v) : v}</dd>
           </div>
         ))}
-        <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1 odd:bg-slate-50 dark:odd:bg-slate-800/40">
-          <dt className="text-slate-600 dark:text-slate-300">Undiscovered</dt>
+        <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1 odd:bg-surface-2">
+          <dt className="text-fg-muted">Undiscovered</dt>
           <dd className="font-semibold">{c.limit_reached ? "Unknown (page limit reached)" : "None: the crawl finished"}</dd>
         </div>
       </dl>
-      <div className="mt-3 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
-        <span className="text-slate-600 dark:text-slate-300">Sitemap coverage (separate): </span>
+      <div className="mt-3 border-t border-line pt-2 text-sm">
+        <span className="text-fg-muted">Sitemap coverage (separate): </span>
         {rec.sitemap ? <b className="tabular-nums">{fmtInt(rec.sitemap.reached)} of {fmtInt(rec.sitemap.urls)} sitemap URLs reached ({fmtNum(rec.sitemap.percent, 1)}%)</b>
-          : <span className="text-slate-500">Not available (no sitemap URLs found)</span>}
+          : <span className="text-fg-muted">Not available (no sitemap URLs found)</span>}
       </div>
     </Card>
   );
@@ -246,17 +246,17 @@ export function ScoreChangeCard({ sh }: { sh: SiteHealthPayload }) {
         </ScopeChangeNotice>
       ) : change.formula_changed ? (
         <Notice tone="warn">{change.note} The previous audit shows a {prev.label} of {scoreText(prev)}; it is kept as stored and not converted.</Notice>
-      ) : change.change === null ? <p className="text-sm text-slate-500">{change.note ?? "Not available"}</p> : !change.items.length ? (
-        <p className="text-sm text-slate-500">No issue type changed its deduction. Score change: <Delta value={change.change} /></p>
+      ) : change.change === null ? <p className="text-sm text-fg-muted">{change.note ?? "Not available"}</p> : !change.items.length ? (
+        <p className="text-sm text-fg-muted">No issue type changed its deduction. Score change: <Delta value={change.change} /></p>
       ) : (
         <>
-          <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">Score change: <Delta value={change.change} /></p>
-          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          <p className="mb-2 text-sm text-fg-muted">Score change: <Delta value={change.change} /></p>
+          <ul className="divide-y divide-line text-sm">
             {change.items.slice(0, 12).map((i) => (
               <li key={i.rule} className="flex flex-wrap items-center gap-2 py-1.5">
                 <Badge tone={i.points > 0 ? "green" : "red"}>{KIND_LABEL[i.kind]}</Badge>
-                <Link to={`/audit/issues/${i.rule}`} className="min-w-0 flex-1 truncate font-medium text-slate-800 hover:underline dark:text-slate-200">{i.title}</Link>
-                <span className="text-xs tabular-nums text-slate-500">{fmtInt(i.affected_before)} → {fmtInt(i.affected_after)} pages</span>
+                <Link to={`/audit/issues/${i.rule}`} className="min-w-0 flex-1 truncate font-medium text-fg hover:underline">{i.title}</Link>
+                <span className="text-xs tabular-nums text-fg-muted">{fmtInt(i.affected_before)} → {fmtInt(i.affected_after)} pages</span>
                 <span className={clsx("w-14 text-right font-semibold tabular-nums", i.points > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>{i.points > 0 ? "+" : ""}{fmtNum(i.points, 1)}</span>
               </li>
             ))}
@@ -274,8 +274,8 @@ export function RelatedFindings({ rec, base }: { rec: HealthRecord; base?: strin
     <Card title="Related findings" description="Several issue types caused by the same URL. Each one is still a separate deduction; fixing the root URL usually resolves them together.">
       <ul className="space-y-2">
         {rec.related.slice(0, 8).map((g) => (
-          <li key={g.url} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
-            <div className="flex items-center gap-1.5 text-sm"><Link2 className="h-3.5 w-3.5 text-slate-400" /><Url href={g.url} label={shortUrl(g.url, base)} /></div>
+          <li key={g.url} className="rounded-lg border border-line px-3 py-2">
+            <div className="flex items-center gap-1.5 text-sm"><Link2 className="h-3.5 w-3.5 text-fg-subtle" /><Url href={g.url} label={shortUrl(g.url, base)} /></div>
             <div className="mt-1 flex flex-wrap gap-1.5">
               {g.rules.map((r) => <Badge key={r.rule} tone={TIER_TONE[r.tier]} title={`${TIER_ONE[r.tier]}: ${r.urls} URL(s)`}>{r.title} · {fmtInt(r.urls)}</Badge>)}
             </div>

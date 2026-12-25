@@ -22,8 +22,9 @@ def test_no_city_or_state_is_built_into_research_logic():
     for f in logic:
         assert not re.search(r"chicago|illinois", (APP / f).read_text(encoding="utf-8"), re.I), f
     comp = (APP / "services/competitors.py").read_text(encoding="utf-8")
-    code = re.sub(r"DIRECTORY_DOMAINS[^)]*\)", "", comp, flags=re.S)  # the known-directory list is data, not logic
-    assert not re.search(r"chicago|illinois|\bIL\b", code, re.I)
+    assert not re.search(r"chicago|illinois|\bIL\b", comp, re.I)
+    # the directory rules and their known-site data name no city or region either
+    assert not re.search(r"chicago|illinois|\bIL\b", (APP / "services/directory_detect.py").read_text(encoding="utf-8"), re.I)
 
 
 def test_ai_recommendation_prompt_has_no_fixed_market_or_business():

@@ -34,7 +34,7 @@ describe("QRM pages", () => {
     fireEvent.click(screen.getByText("Title tag is missing"));
     expect(await screen.findByText(/detected change/i)).toBeInTheDocument();
     expect(screen.getByText(/set automatically by a later crawl/i)).toBeInTheDocument();
-    fireEvent.change(screen.getByDisplayValue("Pending"), { target: { value: "applied" } });
+    fireEvent.change(screen.getByDisplayValue("New"), { target: { value: "applied" } });
     await waitFor(() => expect(fetchMock.mock.calls.some(([u, i]) => u === "/api/recommendations/5" && (i as RequestInit).method === "PATCH")).toBe(true));
   });
 

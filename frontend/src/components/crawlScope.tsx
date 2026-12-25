@@ -41,9 +41,9 @@ export function ScopeChangeNotice({ change, children }: { change: ScopeChange | 
 function Item({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="truncate text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100" title={typeof value === "string" ? value : undefined}>{value}</dd>
-      {hint && <dd className="text-[11px] text-slate-500 dark:text-slate-400">{hint}</dd>}
+      <dt className="text-xs text-fg-muted">{label}</dt>
+      <dd className="truncate text-sm font-semibold tabular-nums text-fg" title={typeof value === "string" ? value : undefined}>{value}</dd>
+      {hint && <dd className="text-[11px] text-fg-muted">{hint}</dd>}
     </div>
   );
 }
@@ -54,7 +54,7 @@ export function CrawlScopeCard({ scope, corrected, reasons }: { scope: CrawlScop
   const c = scope.counts, st = scope.settings;
   const routes = Object.entries(c.out_of_scope_by_route ?? {}).filter(([, n]) => n > 0);
   return (
-    <Card title={<span className="inline-flex items-center gap-2"><Crosshair className="h-4 w-4 text-slate-400" />Crawl scope {corrected && <ScopeCorrectedBadge reasons={reasons} />}</span>}
+    <Card title={<span className="inline-flex items-center gap-2"><Crosshair className="h-4 w-4 text-fg-subtle" />Crawl scope {corrected && <ScopeCorrectedBadge reasons={reasons} />}</span>}
       description={scope.description}>
       <div className="space-y-3" data-testid="crawl-scope">
         {corrected && <ScopeChangeNotice change={{ changed: true, reasons: reasons ?? [], note: SCOPE_CORRECTED_TEXT }} />}
@@ -71,7 +71,7 @@ export function CrawlScopeCard({ scope, corrected, reasons }: { scope: CrawlScop
             hint={c.excluded === null ? undefined : `${na(c.excluded_robots)} robots.txt · ${na(c.excluded_duplicates, "n/a")} duplicate copies`} />
           <Item label="Out of scope" value={na(c.out_of_scope, "Not recorded")} hint={c.out_of_scope === null ? "Not tracked before scope detection" : "references seen, not crawled"} />
         </dl>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-fg-muted">
           Subdomains {st.include_subdomains ? "included" : "not included"} · robots.txt {st.respect_robots ? "respected" : "ignored"} · sitemaps {st.use_sitemaps ? "used" : "not used"}
           {st.max_urls ? ` · up to ${fmtInt(st.max_urls)} URLs` : ""}
           {st.include_patterns.length + st.exclude_patterns.length > 0 ? ` · ${st.include_patterns.length} include / ${st.exclude_patterns.length} exclude pattern(s) (URLs skipped by patterns are not counted)` : ""}
@@ -80,13 +80,13 @@ export function CrawlScopeCard({ scope, corrected, reasons }: { scope: CrawlScop
         {scope.note && <p className="text-xs text-amber-700 dark:text-amber-400">{scope.note}</p>}
         {scope.start_redirect_outside && <p className="text-xs text-amber-700 dark:text-amber-400">The project address redirects outside the project ({scope.start_redirect_outside}); the crawl was not widened.</p>}
         {routes.length > 0 && (
-          <details className="rounded-lg border border-slate-200 text-sm dark:border-slate-800">
+          <details className="rounded-lg border border-line text-sm">
             <summary className="cursor-pointer px-3 py-1.5 text-xs font-medium">Out-of-scope references by route</summary>
-            <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+            <ul className="divide-y divide-line border-t border-line">
               {routes.map(([r, n]) => (
                 <li key={r} className="px-3 py-1.5 text-xs">
                   <span className="font-medium">{ROUTE[r] ?? r}</span>: {fmtInt(n)}
-                  {(scope.out_of_scope_examples[r] ?? []).slice(0, 3).map((u) => <div key={u} className="truncate text-slate-500">{u}</div>)}
+                  {(scope.out_of_scope_examples[r] ?? []).slice(0, 3).map((u) => <div key={u} className="truncate text-fg-muted">{u}</div>)}
                 </li>
               ))}
             </ul>

@@ -153,7 +153,7 @@ def check_page(url: str, page: ParsedPage, *, status: int, headers: dict[str, st
                 out.append(("og_incomplete", {"missing": missing}))
         if not page.twitter.get("twitter:card") and not page.og:
             out.append(("twitter_card_missing", {}))
-        if not page.jsonld and not page.jsonld_errors and not page.microdata_types:
+        if not page.jsonld and not page.jsonld_errors and not page.microdata_types and not page.rdfa_types:
             out.append(("schema_none", {}))
 
     # Structured data

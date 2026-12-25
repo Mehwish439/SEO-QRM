@@ -25,7 +25,7 @@ export function inline(text: string, key = ""): ReactNode[] {
     if (at > last) out.push(restore(text.slice(last, at)));
     const k = `${key}-${i++}`;
     if (t.startsWith("**") || t.startsWith("__")) out.push(<strong key={k}>{inline(t.slice(2, -2), k)}</strong>);
-    else if (t.startsWith("`")) out.push(<code key={k} className="rounded bg-slate-100 px-1 font-mono text-[0.85em] dark:bg-slate-800">{restore(t.slice(1, -1))}</code>);
+    else if (t.startsWith("`")) out.push(<code key={k} className="rounded bg-surface-3 px-1 font-mono text-[0.85em]">{restore(t.slice(1, -1))}</code>);
     else if (t.startsWith("[")) {
       const lm = /^\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)$/.exec(t);
       const href = lm?.[2] ?? "";
@@ -61,7 +61,7 @@ export function renderMarkdown(src: string): ReactNode[] {
       i++;
       while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]);
       i++;
-      blocks.push(<pre key={`c${blocks.length}`} className="my-2 overflow-x-auto rounded-lg bg-slate-100 p-2 font-mono text-xs dark:bg-slate-800">{code.join("\n")}</pre>);
+      blocks.push(<pre key={`c${blocks.length}`} className="my-2 overflow-x-auto rounded-lg bg-surface-3 p-2 font-mono text-xs">{code.join("\n")}</pre>);
       continue;
     }
     const line = cleanAiText(raw);
@@ -74,7 +74,7 @@ export function renderMarkdown(src: string): ReactNode[] {
       blocks.push(<div key={k} role="heading" aria-level={Math.min(6, h[1].length + 1)} className={cls}>{inline(h[2], k)}</div>);
       i++; continue;
     }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); blocks.push(<hr key={k} className="my-3 border-slate-200 dark:border-slate-700" />); i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); blocks.push(<hr key={k} className="my-3 border-line" />); i++; continue; }
     if (line.includes("|") && i + 1 < lines.length && isSep(lines[i + 1])) {
       flush();
       const head = cells(line);
@@ -82,9 +82,9 @@ export function renderMarkdown(src: string): ReactNode[] {
       i += 2;
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(cells(cleanAiText(lines[i++])));
       blocks.push(
-        <div key={k} className="my-2 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-          <table className="w-full text-left text-xs"><thead className="bg-slate-50 dark:bg-slate-900"><tr>{head.map((c, j) => <th key={j} className="p-1.5 font-medium">{inline(c, `${k}h${j}`)}</th>)}</tr></thead>
-            <tbody>{rows.map((r, ri) => <tr key={ri} className="border-t border-slate-100 align-top dark:border-slate-800">
+        <div key={k} className="my-2 overflow-x-auto rounded-lg border border-line">
+          <table className="w-full text-left text-xs"><thead className="bg-surface-2"><tr>{head.map((c, j) => <th key={j} className="p-1.5 font-medium">{inline(c, `${k}h${j}`)}</th>)}</tr></thead>
+            <tbody>{rows.map((r, ri) => <tr key={ri} className="border-t border-line align-top">
               {head.map((_, j) => <td key={j} className="p-1.5">{inline(r[j] ?? "", `${k}${ri}-${j}`)}</td>)}</tr>)}</tbody></table></div>);
       continue;
     }
@@ -106,7 +106,7 @@ export function renderMarkdown(src: string): ReactNode[] {
       flush();
       const q: string[] = [];
       while (i < lines.length && /^\s*>\s?/.test(lines[i])) q.push(cleanAiText(lines[i++]).replace(/^\s*>\s?/, ""));
-      blocks.push(<blockquote key={k} className="my-2 border-l-2 border-slate-300 pl-3 text-slate-600 dark:border-slate-600 dark:text-slate-400">{inline(q.join(" "), k)}</blockquote>);
+      blocks.push(<blockquote key={k} className="my-2 border-l-2 border-line-strong pl-3 text-fg-muted">{inline(q.join(" "), k)}</blockquote>);
       continue;
     }
     para.push(line.trim());

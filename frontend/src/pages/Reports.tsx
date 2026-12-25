@@ -38,8 +38,8 @@ function ReportRow({ report, disabled }: { report: Report; disabled: boolean }) 
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
-          <div className="text-sm font-medium text-slate-900 dark:text-slate-100">{report.title}</div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">{report.description}</div>
+          <div className="text-sm font-medium text-fg">{report.title}</div>
+          <div className="text-xs text-fg-muted">{report.description}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {report.formats.map((f) => (
@@ -57,7 +57,7 @@ function Group({ title, description, reports, disabled, notice }: { title: strin
   return (
     <Card title={title} description={description} padded={false}>
       {notice && <div className="p-3 pb-0">{notice}</div>}
-      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+      <ul className="divide-y divide-line">
         {reports.map((r) => <ReportRow key={r.title} report={r} disabled={!!disabled} />)}
       </ul>
     </Card>
@@ -99,6 +99,11 @@ export default function Reports() {
       ] },
     { title: "Competitor comparison", description: "Side-by-side comparison of this website with the competitors you added.",
       formats: [{ label: "PDF", path: `/sites/${site.id}/competitors/report.pdf`, fallback: `competitors-${site.domain}.pdf` }] },
+    { title: "Backlink intelligence report", description: "Confirmed, previously confirmed and imported links kept apart, referring domains, competitor gaps, prospects, campaign status, acquired links, imports, quality signals and AI strategies (labelled AI assessed).",
+      formats: [
+        { label: "Excel", path: `/sites/${site.id}/backlink-intel/report`, query: { format: "xlsx" }, fallback: `backlink-report-${site.domain}.xlsx` },
+        { label: "CSV summary", path: `/sites/${site.id}/backlink-intel/report`, query: { format: "csv" }, fallback: `backlink-report-${site.domain}.csv` },
+      ] },
     { title: "Backlinks", description: "Imported backlinks. Excel adds referring-domain and anchor-text summaries.",
       formats: [
         { label: "Excel", path: `/sites/${site.id}/backlinks/export`, query: { format: "xlsx" }, fallback: `backlinks-${site.domain}.xlsx` },
@@ -111,7 +116,7 @@ export default function Reports() {
 
   return (
     <>
-      <PageHeader icon={<FileTextIcon />} title="Reports" description={<>Every downloadable report and export for <span className="font-medium text-slate-700 dark:text-slate-200">{site.name}</span>.</>} />
+      <PageHeader icon={<FileTextIcon />} title="Reports" description={<>Every downloadable report and export for <span className="font-medium text-fg">{site.name}</span>.</>} />
       <div className="space-y-3">
         <Group title="Crawl reports" disabled={crawlId === null} reports={crawlReports}
           description={crawlId !== null && site.last_crawl ? `From crawl #${crawlId} · ${fmtInt(site.last_crawl.pages_crawled)} URLs · ${fmtDateTime(site.last_crawl.finished_at)}` : "Built from the latest completed crawl"}
@@ -123,7 +128,7 @@ export default function Reports() {
           ) : undefined} />
         <Group title="Website reports" description="From data you track or import; may be empty" reports={siteReports} />
         <Group title="Account" description="Not tied to the selected website" reports={accountReports} />
-        <p className="text-xs text-slate-500 dark:text-slate-400">Need an older crawl? Individual crawls can be exported from the <Link to="/crawler" className={linkClass}>Crawler</Link> page.</p>
+        <p className="text-xs text-fg-muted">Need an older crawl? Individual crawls can be exported from the <Link to="/crawler" className={linkClass}>Crawler</Link> page.</p>
       </div>
     </>
   );

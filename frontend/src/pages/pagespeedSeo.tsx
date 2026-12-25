@@ -21,7 +21,7 @@ function ResultIcon({ result }: { result: string }) {
   if (result === "failed") return <XCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />;
   if (result === "error") return <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />;
   if (result === "manual") return <HelpCircle className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden />;
-  return <MinusCircle className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />;
+  return <MinusCircle className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />;
 }
 
 export function countResults(audits: any[] | undefined) {
@@ -38,7 +38,7 @@ export function LighthouseSeoExplanation({ result }: { result: any }) {
   const scored = (c.passed ?? 0) + (c.failed ?? 0);
   return (
     <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[13px] leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300" data-testid="lighthouse-seo-explanation">
-      <p className="font-medium text-slate-900 dark:text-slate-100">What the Lighthouse SEO score measures</p>
+      <p className="font-medium text-fg">What the Lighthouse SEO score measures</p>
       <p className="mt-1">
         Lighthouse SEO is a small set of automated checks (such as a title, a meta description, crawlable links, a valid canonical and
         an indexable status) run on <strong>this one URL</strong>, on {result.strategy === "desktop" ? "desktop" : "mobile"}, at the time of the test.
@@ -74,7 +74,7 @@ export function AuditResults({ result }: { result: any }) {
       <Card title="Individual Lighthouse audits" description="Results of each automated check in this test">
         <Notice tone="info">This result was saved before individual audit results were recorded, so only failed checks are available. Run the test again to see passed and not applicable checks.</Notice>
         {old.length > 0 && (
-          <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="mt-3 divide-y divide-line">
             {old.flatMap(([id, label]) => issues[id].map((a) => (
               <li key={`${id}-${a.id}`} className="flex items-start gap-2 py-1.5 text-sm"><ResultIcon result="failed" /><span className="flex-1">{plain(a.title)}</span><Badge>{label}</Badge></li>
             )))}
@@ -95,22 +95,22 @@ export function AuditResults({ result }: { result: any }) {
       <Tabs value={active} onChange={(v) => { setTab(v); setFilter("all"); }} tabs={cats.map(([id, label]) => ({ id, label }))} />
       <div className="mb-3"><SegmentedControl label="Filter audits by result" value={options.some((o) => o.id === filter) ? filter : "all"} onChange={setFilter} options={options} /></div>
       {shown.length === 0 ? <EmptyState title="No audits" description="No audits with this result." /> : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800" aria-label={`${active} audits`}>
+        <ul className="divide-y divide-line" aria-label={`${active} audits`}>
           {shown.map((a) => (
             <li key={a.id} className="py-2">
               <div className="flex items-start gap-2">
                 <ResultIcon result={a.result} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{plain(a.title) || a.id}</span>
+                    <span className="text-sm font-medium text-fg">{plain(a.title) || a.id}</span>
                     <Badge tone={a.result === "passed" ? "green" : a.result === "failed" ? "red" : a.result === "error" ? "amber" : "gray"}>{RESULT_LABEL[a.result as Result] ?? a.result}</Badge>
-                    {a.display ? <span className="text-xs text-slate-500 dark:text-slate-400">{a.display}</span> : null}
+                    {a.display ? <span className="text-xs text-fg-muted">{a.display}</span> : null}
                   </div>
-                  {a.description && <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400" title={plain(a.description)}>{plain(a.description)}</p>}
+                  {a.description && <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-fg-muted" title={plain(a.description)}>{plain(a.description)}</p>}
                   {a.error && <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">Lighthouse error: {a.error}</p>}
                   {(a.items ?? []).length > 0 && (
                     <ul className="mt-1 space-y-0.5 rounded-md bg-slate-50 p-2 text-xs dark:bg-slate-950">
-                      {a.items.map((it: any, i: number) => <li key={i}><code className="break-all text-slate-700 dark:text-slate-300">{it.item}</code></li>)}
+                      {a.items.map((it: any, i: number) => <li key={i}><code className="break-all text-fg">{it.item}</code></li>)}
                     </ul>
                   )}
                 </div>
@@ -141,14 +141,14 @@ export function CrawlerCrossCheck({ resultId }: { resultId: number }) {
           action={q.data?.reason === "no_crawl" ? <Link to="/crawler" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">Open the website crawler</Link> : undefined} />
       ) : (
         <div className="space-y-3">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fg-muted">
             Crawl of {q.data.site?.name} finished {fmtDateTime(q.data.crawl.finished_at)} ({fmtInt(q.data.crawl.pages_crawled)} URLs).
             {q.data.crawl.older_than_test ? " The crawl is older than this test, so changes made since then are not reflected in the crawler columns." : ""}
           </p>
           {q.data.page_message && <Notice tone="warn">{q.data.page_message} Only site-wide counts are shown.</Notice>}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
-              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-fg-muted">
                 <th className="py-1.5 pr-3 font-medium">Check</th><th className="py-1.5 pr-3 font-medium">Lighthouse (this URL)</th>
                 <th className="py-1.5 pr-3 font-medium">Crawler (this URL)</th><th className="py-1.5 pr-3 font-medium">Crawler (whole site)</th><th className="py-1.5 font-medium">Result</th>
               </tr></thead>
@@ -158,28 +158,28 @@ export function CrawlerCrossCheck({ resultId }: { resultId: number }) {
                   const [agText, agTone] = AGREEMENT[c.agreement] ?? [c.agreement, "gray"];
                   const sw = c.site_wide;
                   return (
-                    <tr key={c.key} className="border-t border-slate-100 align-top dark:border-slate-800">
-                      <td className="py-2 pr-3 font-medium text-slate-900 dark:text-slate-100">{c.label}</td>
-                      <td className="py-2 pr-3"><Badge tone={lhTone}>{lhText}</Badge><p className="mt-1 max-w-[220px] text-xs text-slate-500 dark:text-slate-400">{c.lighthouse.checks}</p></td>
+                    <tr key={c.key} className="border-t border-line align-top">
+                      <td className="py-2 pr-3 font-medium text-fg">{c.label}</td>
+                      <td className="py-2 pr-3"><Badge tone={lhTone}>{lhText}</Badge><p className="mt-1 max-w-[220px] text-xs text-fg-muted">{c.lighthouse.checks}</p></td>
                       <td className="py-2 pr-3">
                         {c.crawler ? (
                           <>
                             <Badge tone={c.crawler.ok ? "green" : "red"}>{c.crawler.ok ? "Found" : "Issue"}</Badge>
-                            {c.crawler.value && <p className="mt-1 max-w-[240px] break-words text-xs text-slate-600 dark:text-slate-300">{c.crawler.value}</p>}
-                            {c.crawler.detail && <p className="mt-0.5 max-w-[240px] text-xs text-slate-500 dark:text-slate-400">{c.crawler.detail}</p>}
+                            {c.crawler.value && <p className="mt-1 max-w-[240px] break-words text-xs text-fg-muted">{c.crawler.value}</p>}
+                            {c.crawler.detail && <p className="mt-0.5 max-w-[240px] text-xs text-fg-muted">{c.crawler.detail}</p>}
                             {(c.crawler.items ?? []).length > 0 && (
-                              <ul className="mt-1 max-w-[240px] space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400" aria-label={`${c.label}: affected items`}>
+                              <ul className="mt-1 max-w-[240px] space-y-0.5 text-[11px] text-fg-muted" aria-label={`${c.label}: affected items`}>
                                 {c.crawler.items.map((it: string, i: number) => <li key={i} className="break-all"><code>{it || "(no src)"}</code></li>)}
                               </ul>
                             )}
                           </>
-                        ) : <span className="text-xs text-slate-400">Not available</span>}
+                        ) : <span className="text-xs text-fg-subtle">Not available</span>}
                       </td>
-                      <td className="py-2 pr-3 text-xs text-slate-600 dark:text-slate-300">
+                      <td className="py-2 pr-3 text-xs text-fg-muted">
                         {sw.pages_checked === null || sw.pages_checked === undefined ? "Not available"
                           : <>{fmtInt(sw.pages_affected)} of {fmtInt(sw.pages_checked)} HTML pages with an issue</>}
                       </td>
-                      <td className="py-2"><Badge tone={agTone}>{agText}</Badge>{c.note && <p className="mt-1 max-w-[240px] text-xs text-slate-500 dark:text-slate-400">{c.note}</p>}</td>
+                      <td className="py-2"><Badge tone={agTone}>{agText}</Badge>{c.note && <p className="mt-1 max-w-[240px] text-xs text-fg-muted">{c.note}</p>}</td>
                     </tr>
                   );
                 })}
@@ -223,13 +223,13 @@ export function SiteSeoOverview({ siteId }: { siteId: number }) {
       </div>
       {d.site_wide_checks.length > 0 ? (
         <div className="mt-4">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Site-wide checks from the latest crawl</h3>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">Site-wide checks from the latest crawl</h3>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
             {d.site_wide_checks.map((c: any) => (
-              <div key={c.key} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
-                <div className="text-xs font-medium text-slate-600 dark:text-slate-300">{c.label}</div>
+              <div key={c.key} className="rounded-lg border border-line p-2.5">
+                <div className="text-xs font-medium text-fg-muted">{c.label}</div>
                 <div className={`mt-0.5 text-lg font-semibold tabular-nums ${c.pages_affected ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>{fmtInt(c.pages_affected)}</div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">{c.pages_checked === null || c.pages_checked === undefined ? "pages with an issue" : `of ${fmtInt(c.pages_checked)} pages with an issue`}</div>
+                <div className="text-[11px] text-fg-muted">{c.pages_checked === null || c.pages_checked === undefined ? "pages with an issue" : `of ${fmtInt(c.pages_checked)} pages with an issue`}</div>
               </div>
             ))}
           </div>
@@ -238,13 +238,13 @@ export function SiteSeoOverview({ siteId }: { siteId: number }) {
       {lh.tests.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer text-xs font-medium text-brand-700 dark:text-brand-300">Latest Lighthouse SEO score per tested URL</summary>
-          <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="mt-2 divide-y divide-line">
             {lh.tests.map((x: any) => (
               <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs">
                 <span className="min-w-0 flex-1 truncate" title={x.url}>{shortUrl(x.url, d.site.url)}</span>
                 <Badge>{x.strategy}</Badge>
                 <span className="tabular-nums">SEO {x.seo ?? "Not available"}</span>
-                <span className="text-slate-500 dark:text-slate-400">{fmtDateTime(x.tested_at)}</span>
+                <span className="text-fg-muted">{fmtDateTime(x.tested_at)}</span>
               </li>
             ))}
           </ul>

@@ -3,13 +3,14 @@ import { AlertOctagon, Bot, Check, Eye, FileSearch, Flame, ListChecks, ShieldChe
 import { Link } from "react-router-dom";
 import { Fragment, useState } from "react";
 import {
-  AiText, Badge, Button, Card, Checkbox, Details, Drawer, EmptyState, ErrorBox, ExportMenu, Field, FilterBar, Input, MetricCard, Notice, PageHeader, Pagination, PRIORITY_STYLE,
+  AiText, Badge, Button, Card, Details, Drawer, EmptyState, ErrorBox, ExportMenu, Field, FilterBar, Input, MetricCard, Notice, PageHeader, Pagination, PRIORITY_STYLE,
   PriorityIndicator, SearchInput, Select, SeverityBadge, SkeletonCards, SkeletonRows, Tabs, Textarea, Url,
 } from "../components/ui";
 import { StructuredRec } from "../components/keywordResearch";
 import { BeforeAfter } from "../components/diff";
 import { AiQualityNote, ClassBadge, ConfidenceBadge, EvidenceSources, PageRole, QualityPanel, Reasoning, type Analysis } from "../components/recIntelligence";
 import { ChangeModal, StatusBadge as ChangeStatusBadge, type Change } from "../components/optimization";
+import { AiAnalysis, AiRunPanel } from "../components/AiRecommendations";
 import { api } from "../lib/api";
 import { useSite } from "../lib/context";
 import { fmtInt, titleCase } from "../lib/format";
@@ -24,7 +25,7 @@ interface Rec {
   id: number; url: string; title: string; severity: string; category: string; priority: number; impact: string; difficulty: string; status: string; rule_id: string; source: string;
   problem: string; why: string; fix: string; ai_suggestion: string | null; ai_provider: string | null; notes: string; detected_fixed: boolean; verification: string;
   action?: Action; status_label?: string; assigned_page?: string | null; edited_fields?: string[]; before_edit?: Record<string, unknown>;
-  competitor_intel?: Record<string, any> | null;
+  competitor_intel?: Record<string, any> | null; generated_by?: string; ai_analysis?: Record<string, any> | null;
 }
 const STATUS_TONE: Record<string, string> = { pending: "gray", planned: "indigo", in_progress: "blue", applied: "amber", verified: "green", rejected: "red" };
 const STATUSES = ["pending", "planned", "in_progress", "applied", "verified", "rejected"];
@@ -46,10 +47,10 @@ function EditRec({ rec, onSave, busy }: { rec: Rec; onSave: (body: object) => vo
         <Field label="Severity"><Select aria-label="Edit severity" value={f.severity} onChange={(e) => setF({ ...f, severity: e.target.value })}>
           {["critical", "high", "medium", "low"].map((x) => <option key={x} value={x}>{titleCase(x)}</option>)}</Select></Field>
       </div>
-      <Field label="Recommended change"><Textarea aria-label="Edit recommended change" rows={3} value={f.fix} onChange={(e) => setF({ ...f, fix: e.target.value })} /></Field>
+      <Field label="Your wording of the change"><Textarea aria-label="Edit recommended change" rows={3} value={f.fix} onChange={(e) => setF({ ...f, fix: e.target.value })} /></Field>
       <Button size="sm" variant="primary" disabled={!changed || busy} loading={busy} onClick={() => onSave({ title: f.title, fix: f.fix, priority: f.priority, severity: f.severity, assigned_page: f.assigned_page })}>Save edits</Button>
       {(rec.edited_fields ?? []).length > 0 && (
-        <div className="text-xs text-slate-500">Edited by you: {rec.edited_fields!.join(", ")}. Later runs keep your edits.
+        <div className="text-xs text-fg-muted">Edited by you: {rec.edited_fields!.join(", ")}. Later runs keep your edits.
           <ul className="list-disc pl-4">{Object.entries(rec.before_edit ?? {}).map(([k, v]) => <li key={k}>{k} was: {String(v)}</li>)}</ul></div>)}
     </div>
   );
@@ -61,11 +62,11 @@ const INTEL_FIELDS: [string, string][] = [["service", "Service"], ["keyword", "K
 function IntelBlock({ ci }: { ci: Record<string, any> }) {
   return (
     <dl className="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-0.5 text-xs">
-      {INTEL_FIELDS.map(([k, label]) => <Fragment key={k}><dt className="text-slate-500">{label}</dt><dd>{ci[k] === null || ci[k] === undefined || ci[k] === "" ? "Not available" : String(ci[k])}</dd></Fragment>)}
-      <dt className="text-slate-500">Impact</dt><dd>{ci.impact?.value} ({ci.impact?.note})</dd>
-      <dt className="text-slate-500">Content changes</dt><dd><ul className="list-disc pl-4">{(ci.content_changes ?? []).map((c: string) => <li key={c}>{c}</li>)}</ul></dd>
-      <dt className="text-slate-500">Evidence</dt><dd><ul className="list-disc pl-4">{(ci.evidence ?? []).map((c: string) => <li key={c}>{c}</li>)}</ul></dd>
-      <dt className="text-slate-500">Data</dt><dd>{(ci.data_kinds ?? []).join(", ")}</dd>
+      {INTEL_FIELDS.map(([k, label]) => <Fragment key={k}><dt className="text-fg-muted">{label}</dt><dd>{ci[k] === null || ci[k] === undefined || ci[k] === "" ? "Not available" : String(ci[k])}</dd></Fragment>)}
+      <dt className="text-fg-muted">Impact</dt><dd>{ci.impact?.value} ({ci.impact?.note})</dd>
+      <dt className="text-fg-muted">Content changes</dt><dd><ul className="list-disc pl-4">{(ci.content_changes ?? []).map((c: string) => <li key={c}>{c}</li>)}</ul></dd>
+      <dt className="text-fg-muted">Evidence</dt><dd><ul className="list-disc pl-4">{(ci.evidence ?? []).map((c: string) => <li key={c}>{c}</li>)}</ul></dd>
+      <dt className="text-fg-muted">Data</dt><dd>{(ci.data_kinds ?? []).join(", ")}</dd>
     </dl>
   );
 }
@@ -73,18 +74,20 @@ const VERIFY_TEXT: Record<string, string> = {
   awaiting_recrawl: "Waiting for a new crawl to confirm", confirmed_absent: "Confirmed: a later crawl no longer finds the issue",
   still_present: "A later crawl still finds the issue", not_recrawled: "URL was not covered by the latest crawl", regressed: "The issue came back after verification",
 };
-type Group = "confirmed" | "potential" | "ai" | "applied";
+type Group = "ai_generated" | "confirmed" | "potential" | "ai" | "applied";
 const GROUPS: { id: Group; label: string }[] = [
-  { id: "confirmed", label: "Confirmed issues" }, { id: "potential", label: "Potential issues" }, { id: "ai", label: "AI suggestions" }, { id: "applied", label: "Applied improvements" },
+  { id: "ai_generated", label: "AI recommendations" }, { id: "confirmed", label: "Crawler findings (not AI)" }, { id: "potential", label: "Potential issues (not AI)" },
+  { id: "ai", label: "AI-drafted changes" }, { id: "applied", label: "Applied improvements" },
 ];
 const FINDING: Record<string, [string, string, string]> = {
   confirmed: ["Confirmed issue", "red", "Measured by the crawler on this page"],
   potential: ["Potential issue", "amber", "Not proven: the crawler got no clear answer, or the finding is an estimate from data"],
+  ai_generated: ["AI-generated", "purple", "Written by the configured AI model from this project's evidence"],
   applied: ["Applied improvement", "green", "Marked as published; a later crawl verifies it"],
 };
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><div className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</div><div className="mt-0.5 leading-relaxed text-slate-800 dark:text-slate-200">{children}</div></div>;
+  return <div><div className="text-[11px] font-medium uppercase tracking-wide text-fg-muted">{label}</div><div className="mt-0.5 leading-relaxed text-fg">{children}</div></div>;
 }
 
 /** Numbered part of the detail panel: issue, why, evidence, change, before/after, benefit, implementation, verification. */
@@ -92,7 +95,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   return (
     <section className="relative pl-9">
       <span className="absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-brand-600/15 dark:bg-brand-500/15 dark:text-brand-200">{n}</span>
-      <h3 className="mb-1.5 text-sm font-semibold text-ink dark:text-slate-100">{title}</h3>
+      <h3 className="mb-1.5 text-sm font-semibold text-fg">{title}</h3>
       {children}
     </section>
   );
@@ -129,32 +132,34 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
             : a && <Badge tone={FINDING[a.finding_type][1]} title={FINDING[a.finding_type][2]}>{FINDING[a.finding_type][0]}</Badge>}
           <Badge tone={STATUS_TONE[cur.status]}>{statusLabel(cur.status)}</Badge>
           <Badge title="Estimate, not a ranking prediction">impact {cur.impact}</Badge><Badge>difficulty {cur.difficulty}</Badge><Badge>priority {cur.priority}</Badge></div>
+        <div className="flex flex-wrap items-center gap-2 text-xs"><Badge tone={cur.ai_analysis ? "purple" : "gray"}>{cur.generated_by ?? titleCase(cur.source ?? "")}</Badge></div>
+        {cur.ai_analysis && <AiAnalysis ai={cur.ai_analysis} />}
         <Step n={1} title="What is the issue?">
           <div className="grid gap-3 sm:grid-cols-2">
             <Section label="Problem">{cur.problem}</Section>
-            <Section label="Location"><Url href={cur.url} />{a && <div className="text-xs text-slate-500">{a.location}</div>}</Section>
+            <Section label="Location"><Url href={cur.url} />{a && <div className="text-xs text-fg-muted">{a.location}</div>}</Section>
           </div>
           {a?.analysis && <div className="mt-3"><PageRole a={a.analysis} /></div>}
         </Step>
         <Step n={2} title="Why does it matter?"><Section label="Why it matters">{cur.why}</Section></Step>
         <Step n={3} title="What evidence supports it?">
-          <ul className="space-y-1.5 text-[13px] text-slate-700 dark:text-slate-300">
-            <li><span className="text-slate-500">Finding: </span>{a ? FINDING[a.finding_type][2] : cur.source === "audit" ? "Detected by the crawler" : `From ${titleCase(cur.source ?? "")} data`}</li>
-            <li><span className="text-slate-500">Check: </span><code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">{cur.rule_id ?? "–"}</code> · {titleCase(cur.source ?? "")}</li>
-            {(a?.current ?? ch?.original_value) && <li><span className="text-slate-500">Current value: </span><span className="break-words">{(ch?.original_value ?? a?.current ?? "").split("\n")[0]}</span></li>}
+          <ul className="space-y-1.5 text-[13px] text-fg">
+            <li><span className="text-fg-muted">Finding: </span>{a ? FINDING[a.finding_type][2] : cur.source === "audit" ? "Detected by the crawler" : `From ${titleCase(cur.source ?? "")} data`}</li>
+            <li><span className="text-fg-muted">Check: </span><code className="rounded bg-surface-3 px-1 text-xs">{cur.rule_id ?? "–"}</code> · {titleCase(cur.source ?? "")}</li>
+            {(a?.current ?? ch?.original_value) && <li><span className="text-fg-muted">Current value: </span><span className="break-words">{(ch?.original_value ?? a?.current ?? "").split("\n")[0]}</span></li>}
             {cur.detected_fixed && <li className="text-accent-700 dark:text-accent-400">The latest crawl no longer finds this issue.</li>}
-            <li className="flex flex-wrap items-center gap-1"><span className="text-slate-500">Data sources: </span>
+            <li className="flex flex-wrap items-center gap-1"><span className="text-fg-muted">Data sources: </span>
               {dataSources(cur).map((d) => <Badge key={d} tone="indigo">{d}</Badge>)}</li>
           </ul>
           {a?.analysis && <div className="mt-2"><EvidenceSources a={a.analysis} /></div>}
         </Step>
         <Step n={4} title="What exactly should be changed?">{a?.analysis ? <Reasoning a={a.analysis} standardFix={cur.fix} />
-          : <Section label="Recommended change">{cur.fix}</Section>}{a?.note && <p className="mt-1 text-xs text-slate-500">{a.note}</p>}</Step>
+          : <Section label="Recommended change">{cur.fix}</Section>}{a?.note && <p className="mt-1 text-xs text-fg-muted">{a.note}</p>}</Step>
 
         {a && <Step n={5} title="Before and after"><div>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-medium uppercase text-slate-500">Current and suggested version</div>
-            {ch && <span className="flex items-center gap-1 text-xs text-slate-500">Change #{ch.id}: <ChangeStatusBadge status={ch.status} /></span>}</div>
+            <div className="text-xs font-medium uppercase text-fg-muted">Current and suggested version</div>
+            {ch && <span className="flex items-center gap-1 text-xs text-fg-muted">Change #{ch.id}: <ChangeStatusBadge status={ch.status} /></span>}</div>
           <BeforeAfter rows={rows} suggestedLabel={suggestedLabel}
             missingSuggestion={a.drafting === "ai" ? "Not drafted yet: use “Draft the replacement”" : a.drafting === "page_report" ? "Open the page report to draft each element from the page's content"
               : "No exact replacement can be derived from the data: follow the recommended change"} />
@@ -168,8 +173,8 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
         {cur.competitor_intel && <Details summary="Competitor evidence (all fields)"><IntelBlock ci={cur.competitor_intel} /></Details>}
         <Details summary="Edit, set priority or assign a page"><EditRec rec={cur} busy={patch.isPending} onSave={(b) => patch.mutate(b)} /></Details>
 
-        {a && open && <Step n={7} title="Implementation"><div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-          <div className="mb-2 text-xs font-medium uppercase text-slate-500">Actions</div>
+        {a && open && <Step n={7} title="Implementation"><div className="rounded-lg border border-line p-3">
+          <div className="mb-2 text-xs font-medium uppercase text-fg-muted">Actions</div>
           <div className="flex flex-wrap gap-2">
             {a.drafting === "page_report" && <Link to={`/page-report?url=${encodeURIComponent(a.page_report_url ?? cur.url)}&rec=${cur.id}`}>
               <Button size="sm" variant="primary" icon={<FileSearch className="h-3.5 w-3.5" />}>Open the page report</Button></Link>}
@@ -183,8 +188,8 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
             <Button size="sm" icon={<Upload className="h-3.5 w-3.5" />} disabled title={a.publish_note}>Publish to website</Button>
             <Button size="sm" icon={<X className="h-3.5 w-3.5" />} onClick={() => setDismissing(true)}>Dismiss</Button>
           </div>
-          <p className="mt-2 text-xs text-slate-500">{a.publish_note}</p>
-          {dismissing && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800">
+          <p className="mt-2 text-xs text-fg-muted">{a.publish_note}</p>
+          {dismissing && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 p-2">
             <span>Dismiss this recommendation{ch && ["suggested", "under_review", "approved"].includes(ch.status) ? " and reject its suggested change" : ""}?</span>
             <Button size="sm" variant="danger" loading={patch.isPending} onClick={async () => {
               if (ch && ["suggested", "under_review", "approved"].includes(ch.status)) await api.post(`/changes/${ch.id}/status`, { to: "rejected", note: "Recommendation dismissed" }).catch(() => null);
@@ -192,21 +197,21 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
             }}>Dismiss</Button><Button size="sm" onClick={() => setDismissing(false)}>Cancel</Button></div>}
           {(draft.error || approve.error) && <div className="mt-2"><ErrorBox error={draft.error ?? approve.error} /></div>}
         </div>
-          <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-xs text-slate-500 dark:text-slate-400">
+          <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-xs text-fg-muted">
             <li>Review the suggested version and edit it if needed.</li><li>Approve it, then publish the change on your website yourself.</li>
             <li>Mark it as published; the next crawl verifies whether the issue is gone.</li></ol></Step>}
 
         <Details summary={<>AI explanation{cur.ai_provider ? ` · ${cur.ai_provider}` : ""} (optional)</>}>
           <div className="mb-1 flex justify-end"><Button size="sm" loading={suggest.isPending} icon={<Bot className="h-3.5 w-3.5" />} onClick={() => suggest.mutate()}>{cur.ai_suggestion ? "Regenerate" : "Generate"}</Button></div>
           {cur.ai_suggestion && <div className="mb-1"><AiQualityNote q={a?.analysis?.ai_quality} /></div>}
-          {cur.ai_suggestion ? <AiText text={cur.ai_suggestion} className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800" />
-            : <p className="text-slate-500">Not generated. The AI writes location, current and suggested version from this page's crawl and Search Console data.</p>}
+          {cur.ai_suggestion ? <AiText text={cur.ai_suggestion} className="rounded-lg bg-surface-2 px-3 py-2" />
+            : <p className="text-fg-muted">Not generated. The AI writes location, current and suggested version from this page's crawl and Search Console data.</p>}
           {suggest.error && <ErrorBox error={suggest.error} />}
         </Details>
         <Step n={8} title="Verification status">
         <div className="space-y-2">
         {cur.verification ? <Notice tone={cur.verification === "confirmed_absent" ? "success" : "info"}>{VERIFY_TEXT[cur.verification]}</Notice>
-          : <p className="text-[13px] text-slate-500 dark:text-slate-400">{cur.status === "verified" ? "Verified by a later crawl." : "Not verified yet. Verification runs after you mark the change as applied and the site is crawled again."}</p>}
+          : <p className="text-[13px] text-fg-muted">{cur.status === "verified" ? "Verified by a later crawl." : "Not verified yet. Verification runs after you mark the change as applied and the site is crawled again."}</p>}
         {cur.detected_fixed && cur.status !== "verified" && <Notice>The latest crawl no longer shows this issue (detected change). It is confirmed once you mark it applied and a later crawl re-checks it.</Notice>}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Status" hint="“Verified” is set automatically by a later crawl.">
@@ -223,7 +228,8 @@ function Detail({ rec, onClose }: { rec: Rec; onClose: () => void }) {
   );
 }
 
-const SOURCES = [["audit", "Site audit"], ["keywords", "Keywords"], ["competitors", "Competitors"], ["serp", "SERP analysis"]] as const;
+const SOURCES = [["ai", "AI analysis"], ["audit", "Crawler (not AI)"], ["keywords", "Older keyword suggestions (not AI)"], ["competitors", "Older competitor suggestions (not AI)"],
+  ["serp", "SERP analysis (not AI)"]] as const;
 const SORTS = [["priority", "Highest opportunity"], ["severity", "Severity"], ["updated", "Recently updated"]] as const;
 
 /** One recommendation as a scannable card: priority, title, page, category, explanation, evidence, confidence, opportunity, status. */
@@ -233,7 +239,7 @@ function RecCard({ r, onOpen }: { r: Rec; onOpen: () => void }) {
   const finding = a ? FINDING[a.finding_type] : null;
   return (
     <li>
-      <button type="button" onClick={onOpen} className="group relative flex w-full flex-col gap-2 overflow-hidden rounded-xl border border-slate-200/90 bg-white py-3 pl-5 pr-4 text-left shadow-card transition hover:border-brand-300 hover:shadow-raised focus-visible:ring-2 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-700 sm:flex-row sm:items-start sm:gap-4">
+      <button type="button" onClick={onOpen} className="group relative flex w-full flex-col gap-2 overflow-hidden rounded-xl border border-line bg-surface py-3 pl-5 pr-4 text-left shadow-card transition hover:border-brand-300 hover:shadow-raised focus-visible:ring-2 dark:hover:border-brand-700 sm:flex-row sm:items-start sm:gap-4">
         <span className={`absolute inset-y-0 left-0 w-1 ${p.bar}`} aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -243,22 +249,24 @@ function RecCard({ r, onOpen }: { r: Rec; onOpen: () => void }) {
               {a.analysis.scope.level === "template" && <Badge tone="purple">Template · {a.analysis.scope.pages} pages</Badge>}</>
               : finding && <Badge tone={finding[1]} title={finding[2]}>{finding[0]}</Badge>}
             {a?.change?.source === "ai" && <Badge tone="purple" title="AI-written: review before approving">AI draft</Badge>}
+            {r.source === "ai" ? <Badge tone="purple" title={`Written by ${r.ai_analysis?.provider ?? "the AI"} · ${r.ai_analysis?.model ?? ""}`}>AI-generated</Badge>
+              : <Badge title="Not written by AI">{r.generated_by ?? "Not AI"}</Badge>}
           </div>
           <div className="mt-1 font-medium text-ink group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">{r.title}</div>
-          <div className="truncate text-xs text-slate-500 dark:text-slate-400" title={r.url}>{r.url}{a && <span className="text-slate-400"> · {a.location}</span>}</div>
-          <p className="mt-1 line-clamp-1 text-[13px] text-slate-600 dark:text-slate-300" title={r.problem}><span className="text-slate-400">Evidence: </span>{r.problem}</p>
-          {sug ? <p className="line-clamp-1 text-[13px] text-slate-600 dark:text-slate-300" title={sug}><span className="font-medium text-accent-700 dark:text-accent-400">Change to: </span>{sug.split("\n")[0]}</p>
-            : <p className="line-clamp-1 text-[13px] text-slate-600 dark:text-slate-300" title={a?.analysis?.action ?? r.fix}><span className="font-medium text-accent-700 dark:text-accent-400">Fix: </span>{a?.analysis?.action ?? r.fix}</p>}
+          <div className="truncate text-xs text-fg-muted" title={r.url}>{r.url}{a && <span className="text-fg-subtle"> · {a.location}</span>}</div>
+          <p className="mt-1 line-clamp-1 text-[13px] text-fg-muted" title={r.problem}><span className="text-fg-subtle">Evidence: </span>{r.problem}</p>
+          {sug ? <p className="line-clamp-1 text-[13px] text-fg-muted" title={sug}><span className="font-medium text-accent-700 dark:text-accent-400">Change to: </span>{sug.split("\n")[0]}</p>
+            : <p className="line-clamp-1 text-[13px] text-fg-muted" title={a?.analysis?.action ?? r.fix}><span className="font-medium text-accent-700 dark:text-accent-400">Fix: </span>{a?.analysis?.action ?? r.fix}</p>}
         </div>
         <div className="flex shrink-0 flex-row items-center gap-4 sm:w-44 sm:flex-col sm:items-end sm:gap-1.5">
           <div className="text-right" title="Opportunity score: priority from severity, issue type and page importance (0–100). An estimate, not a ranking prediction.">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Opportunity</div>
-            <div className="flex items-center gap-1.5"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.max(4, Math.min(100, r.priority))}%` }} /></span>
-              <span className="text-sm font-semibold tabular-nums text-ink dark:text-slate-100">{r.priority}</span></div>
+            <div className="text-[11px] text-fg-muted">Opportunity</div>
+            <div className="flex items-center gap-1.5"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-3"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.max(4, Math.min(100, r.priority))}%` }} /></span>
+              <span className="text-sm font-semibold tabular-nums text-fg">{r.priority}</span></div>
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">Impact {r.impact} · effort {r.difficulty}</div>
+          <div className="text-[11px] text-fg-muted">Impact {r.impact} · effort {r.difficulty}</div>
           <div className="flex flex-col items-end gap-0.5"><Badge tone={STATUS_TONE[r.status]}>{statusLabel(r.status)}</Badge>
-            {r.detected_fixed && r.status !== "verified" && <span className="text-[11px] text-slate-500">issue no longer detected</span>}</div>
+            {r.detected_fixed && r.status !== "verified" && <span className="text-[11px] text-fg-muted">issue no longer detected</span>}</div>
         </div>
       </button>
     </li>
@@ -282,12 +290,11 @@ export default function Recommendations() {
   const qc = useQueryClient();
   const [status, setStatus] = useState(""); const [severity, setSeverity] = useState(""); const [q, setQ] = useState(""); const [page, setPage] = useState(1);
   const [category, setCategory] = useState(""); const [source, setSource] = useState(""); const [sort, setSort] = useState("priority");
-  const [useAi, setUseAi] = useState(false); const [open, setOpen] = useState<Rec | null>(null);
-  const [group, setGroup] = useState<Group>("confirmed");
+  const [open, setOpen] = useState<Rec | null>(null);
+  const [group, setGroup] = useState<Group>("ai_generated");
   const key = ["recs", site?.id, group, status, severity, category, source, sort, q, page];
   const list = useQuery({ queryKey: key, enabled: !!site, placeholderData: (prev) => prev,
     queryFn: () => api.get(`/sites/${site!.id}/recommendations`, { group, status, severity, category, source, sort, q, page, per_page: 25 }) });
-  const run = useMutation({ mutationFn: () => api.post(`/sites/${site!.id}/agent/run`, { use_ai: useAi }), onSuccess: () => qc.invalidateQueries({ queryKey: ["recs"] }) });
   const verify = useMutation({ mutationFn: () => api.post(`/sites/${site!.id}/recommendations/verify`), onSuccess: () => qc.invalidateQueries({ queryKey: ["recs"] }) });
   if (!site) return <EmptyState title="Add a website first" />;
   const d = list.data;
@@ -298,14 +305,10 @@ export default function Recommendations() {
   const openSev: Record<string, number> = d?.open_by_severity ?? {};
   return (
     <>
-      <PageHeader title="AI Recommendations" icon={<ListChecks />} description="Prioritised, evidence-based actions for each page, tracked from suggestion to verified improvement. Nothing changes on your website without your approval."
-        actions={<><Checkbox label="With AI summary" checked={useAi} onChange={setUseAi} /><ExportMenu formats={[{ label: "CSV", path: `/sites/${site.id}/recommendations/export`, query: { format: "csv" } }, { label: "Excel", path: `/sites/${site.id}/recommendations/export`, query: { format: "xlsx" } }]} />
-          <Button loading={verify.isPending} onClick={() => verify.mutate()}>Verify against latest crawl</Button>
-          <Button variant="primary" loading={run.isPending} icon={<Bot className="h-4 w-4" />} onClick={() => run.mutate()}>Run AI SEO Agent</Button></>} />
-      {run.error && <div className="mb-3"><ErrorBox error={run.error} /></div>}
-      {run.data && <div className="mb-3 space-y-3"><Notice tone="success">Analysed crawl #{run.data.crawl_id}: {run.data.sync.created ?? 0} new, {run.data.sync.detected_fixed ?? 0} issue(s) no longer detected, {run.data.sync.verified ?? 0} verified.
-        {run.data.summary_error && <> AI summary unavailable: {run.data.summary_error}</>}</Notice>
-        {run.data.summary && <Card title={`AI summary · ${run.data.provider}`}><AiText text={run.data.summary} /></Card>}</div>}
+      <PageHeader title="AI Recommendations" icon={<ListChecks />} description="AI recommendations from your project's evidence, tracked from suggestion to verified improvement."
+        actions={<><ExportMenu formats={[{ label: "CSV", path: `/sites/${site.id}/recommendations/export`, query: { format: "csv" } }, { label: "Excel", path: `/sites/${site.id}/recommendations/export`, query: { format: "xlsx" } }]} />
+          <Button loading={verify.isPending} onClick={() => verify.mutate()}>Verify against latest crawl</Button></>} />
+      <div className="mb-4"><AiRunPanel siteId={site.id} /></div>
       {verify.data && <div className="mb-3"><Notice tone="success">Re-checked against crawl #{verify.data.crawl_id}: {verify.data.sync.verified ?? 0} verified, {verify.data.sync.still_present ?? 0} still present.</Notice></div>}
       {list.isLoading ? <><SkeletonCards count={5} className="lg:grid-cols-5" /><Card className="mt-4"><SkeletonRows rows={6} /></Card></> : list.error ? <ErrorBox error={list.error} onRetry={() => list.refetch()} /> : d && (
         <div className="space-y-4">
@@ -319,6 +322,7 @@ export default function Recommendations() {
           <Card padded={false}>
             <div className="px-4 pt-2"><Tabs tabs={GROUPS.map((g) => ({ ...g, count: d.by_group?.[g.id] ?? null }))} value={group} onChange={(g) => reset(() => setGroup(g))} /></div>
             <div className="space-y-3 px-4 pb-4">
+              {group === "ai_generated" && <Notice>Written by your AI model from this project's evidence. Review each one; nothing is published automatically.</Notice>}
               {group === "potential" && <Notice>Not proven problems: the crawler got no clear answer, or the finding is an estimate from keyword or competitor data. Check before acting.</Notice>}
               {group === "ai" && <Notice>AI-written replacements wait for your review. Nothing is changed on your website until you publish it yourself and mark it as published.</Notice>}
               <FilterBar active={filtered} onReset={() => reset(() => { setStatus(""); setSeverity(""); setCategory(""); setSource(""); setQ(""); })}>
@@ -334,15 +338,15 @@ export default function Recommendations() {
                 <Select aria-label="Sort" className="w-auto sm:ml-auto" value={sort} onChange={(e) => reset(() => setSort(e.target.value))}>
                   {SORTS.map(([v, l]) => <option key={v} value={v}>Sort: {l}</option>)}</Select>
               </FilterBar>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Confidence: the tabs separate issues confirmed by the crawler from potential issues and AI suggestions. {fmtInt(d.total)} match{d.total === 1 ? "es" : ""}.</p>
+              <p className="text-xs tabular-nums text-fg-muted">{fmtInt(d.total)} match{d.total === 1 ? "" : "es"}</p>
               {(d.items as Rec[]).length ? (
                 <ul className={`space-y-2 transition-opacity ${list.isFetching ? "opacity-60" : ""}`}>{(d.items as Rec[]).map((r) => <RecCard key={r.id} r={r} onOpen={() => setOpen(r)} />)}</ul>
               ) : <EmptyState icon={<ListChecks />} title={filtered ? "No recommendations match these filters" : "No recommendations yet"}
-                description={filtered ? "Clear the filters or choose another tab." : "Run a website crawl, then the AI SEO Agent, to get prioritised recommendations for each page."} />}
+                description={filtered ? "Clear the filters or choose another tab." : group === "ai_generated" ? "Run the AI analysis above. It needs a completed crawl and a configured AI provider." : "Run a website crawl to get crawler findings."} />}
             </div>
-            <div className="border-t border-slate-100 dark:border-slate-800"><Pagination page={page} perPage={25} total={d.total} onPage={setPage} /></div>
+            <div className="border-t border-line"><Pagination page={page} perPage={25} total={d.total} onPage={setPage} /></div>
           </Card>
-          <p className="text-xs text-slate-500">{d.estimate_note}</p>
+          <p className="text-xs text-fg-muted">{d.estimate_note}</p>
         </div>)}
       {open && <Detail rec={open} onClose={() => setOpen(null)} />}
     </>

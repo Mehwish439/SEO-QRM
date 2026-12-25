@@ -41,7 +41,7 @@ INVESTIGATION_TERMS = ("best", "top", "review", "reviews", "vs", "versus", "comp
 DIRECTORY_DOMAINS = {
     "clutch.co", "upcity.com", "designrush.com", "expertise.com", "goodfirms.co", "sortlist.com", "themanifest.com", "bbb.org", "yelp.com",
     "thumbtack.com", "angi.com", "angieslist.com", "yellowpages.com", "g2.com", "capterra.com", "agencyspotter.com", "builtin.com",
-    "builtinchicago.org", "linkedin.com", "facebook.com", "instagram.com", "indeed.com", "glassdoor.com", "crunchbase.com", "mapquest.com",
+    "linkedin.com", "facebook.com", "instagram.com", "indeed.com", "glassdoor.com", "crunchbase.com", "mapquest.com",
     "manta.com", "superpages.com", "trustpilot.com", "agencyvista.com", "digitalagencynetwork.com", "topseos.com", "semrush.com",
     "reddit.com", "quora.com", "tripadvisor.com", "houzz.com", "homeadvisor.com", "bark.com", "fiverr.com", "upwork.com", "sitejabber.com",
 }
@@ -207,8 +207,17 @@ def page_type(url: str, title: str | None, page: dict | None = None) -> tuple[st
     return "other", "no clear page-type signal"
 
 
-def classify(rows: list[dict], parts: dict, intent_id: str | None, site_domain: str | None) -> dict:
-    """Assign each result a category and decide whether it counts in competitor metrics. Mutates ``rows``."""
+def classify(rows: list[dict], parts: dict, intent_id: str | None, site_domain: str | None, market: dict | None = None) -> dict:
+    """Assign each result a category and decide whether it counts in competitor metrics. Mutates ``rows``.
+
+    ``market`` (optional: {places, region, region_name, country, country_name, lang}) is the project's target SEO market. With it,
+    a result from another country (country-code domain, country name or script) is irrelevant, and for a keyword without a
+    location the market's places decide local relevance. Without it the classification is unchanged."""
+    from . import relevance as rel_mod
+
+    ctx = rel_mod.context("", places=market.get("places") or (), region=market.get("region"), region_name=market.get("region_name"),
+                          country=market.get("country"), country_name=market.get("country_name"), lang=market.get("lang")) if market else None
+    market_parts = {**parts, "locations": list(ctx["places"])} if ctx and ctx["places"] and not parts["locations"] else None
     for r in rows:
         page = r.get("_page") or {}
         ptype, why = page_type(r["url"], r.get("title"), page)
@@ -216,10 +225,14 @@ def classify(rows: list[dict], parts: dict, intent_id: str | None, site_domain: 
         if page.get("status") == 200:
             rel_page = relevance(parts, r.get("title"), r.get("h1"), " ".join(h["text"] for h in page.get("headings", [])[:30]))
             rel = max(rel or 0, rel_page or 0) if rel is not None else rel_page
-        loc = location_match(parts, r.get("title"), r.get("snippet"), page.get("text", "")[:4000] if page else "")
-        r.update(page_type=ptype, page_type_reason=why, relevance=rel, location_match=loc)
+        loc = location_match(market_parts or parts, r.get("title"), r.get("snippet"), page.get("text", "")[:4000] if page else "")
+        foreign = rel_mod.location(r["url"], f"{r.get('title') or ''} . {r.get('snippet') or ''}", ctx) if ctx else None
+        r.update(page_type=ptype, page_type_reason=why, relevance=rel, location_match=loc,
+                 **({"location_basis": "the project's target market"} if market_parts else {}))
         if is_own(r["url"], site_domain):
             cat, reason = "own", "same registrable domain as the selected website"
+        elif foreign and foreign["status"] == "foreign":
+            cat, reason = "irrelevant", f"outside the project's target market: {foreign['reason']}"
         elif ptype == "directory":
             cat, reason = "directory_listing", why
         elif ptype == "article":

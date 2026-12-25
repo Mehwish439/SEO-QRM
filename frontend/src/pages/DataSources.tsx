@@ -77,7 +77,7 @@ function SecretInput({ f, saved, value, removed, onChange, onRemove, error }: {
   const isSet = saved?.set && !removed;
   return (
     <Field label={`${f.label}${f.required ? " *" : ""}`} hint={error ? <span className="text-red-600 dark:text-red-400">{error}</span> : f.help}>
-      {isSet && !value && <div className="mb-1.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+      {isSet && !value && <div className="mb-1.5 flex items-center gap-2 text-xs text-fg-muted">
         <Badge tone="green">Saved</Badge><code aria-label="Saved credential (masked)">{saved.masked}</code>
         <button type="button" className="font-medium text-red-600 hover:underline dark:text-red-400" onClick={() => onRemove(true)}>Remove</button>
       </div>}
@@ -177,16 +177,16 @@ function LatestData({ source }: { source: Source }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[480px] text-sm" aria-label={`Latest data from ${source.name}`}>
-        <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <thead><tr className="text-left text-[11px] uppercase tracking-wide text-fg-muted">
           <th className="py-1 pr-3 font-medium">Term</th><th className="py-1 pr-3 text-right font-medium">Value</th><th className="py-1 pr-3 font-medium">Unit</th>
           <th className="py-1 pr-3 font-medium">Region</th><th className="py-1 font-medium">Observed</th></tr></thead>
         <tbody>{items.map((i) => (
-          <tr key={i.id} className="border-t border-slate-100 dark:border-slate-800">
+          <tr key={i.id} className="border-t border-line">
             <td className="py-1 pr-3">{i.url ? <a href={i.url} target="_blank" rel="noreferrer noopener" className="text-brand-700 hover:underline dark:text-brand-300">{i.term}</a> : i.term}</td>
             <td className="py-1 pr-3 text-right tabular-nums">{i.value_label ?? (i.value === null ? "Not available" : fmtInt(i.value))}</td>
-            <td className="py-1 pr-3 text-xs text-slate-500 dark:text-slate-400">{i.unit ?? ""}</td>
+            <td className="py-1 pr-3 text-xs text-fg-muted">{i.unit ?? ""}</td>
             <td className="py-1 pr-3 text-xs">{i.geo ?? ""}</td>
-            <td className="py-1 text-xs text-slate-500 dark:text-slate-400">{i.observed_at ? fmtDateTime(i.observed_at) : fmtDateTime(i.fetched_at)}</td>
+            <td className="py-1 text-xs text-fg-muted">{i.observed_at ? fmtDateTime(i.observed_at) : fmtDateTime(i.fetched_at)}</td>
           </tr>))}</tbody>
       </table>
     </div>
@@ -205,24 +205,24 @@ function SearchConsoleDetails({ source, onTest, testing }: { source: Source; onT
   return (
     <div className="space-y-3 text-sm">
       <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-3">
-        <div><dt className="text-xs text-slate-500 dark:text-slate-400">OAuth client</dt><dd>{source.client_configured ? "Configured" : "Not configured"}</dd></div>
-        <div><dt className="text-xs text-slate-500 dark:text-slate-400">Google sign-in (your account)</dt><dd>{source.connected ? "Connected" : "Not connected"}</dd></div>
-        <div><dt className="text-xs text-slate-500 dark:text-slate-400">Permission</dt><dd>{!source.connected ? "Not granted" : props.isLoading ? "Checking…" : props.error ? "Could not read properties" : `${props.data?.length ?? 0} propert${props.data?.length === 1 ? "y" : "ies"} readable`}</dd></div>
+        <div><dt className="text-xs text-fg-muted">OAuth client</dt><dd>{source.client_configured ? "Configured" : "Not configured"}</dd></div>
+        <div><dt className="text-xs text-fg-muted">Google sign-in (your account)</dt><dd>{source.connected ? "Connected" : "Not connected"}</dd></div>
+        <div><dt className="text-xs text-fg-muted">Permission</dt><dd>{!source.connected ? "Not granted" : props.isLoading ? "Checking…" : props.error ? "Could not read properties" : `${props.data?.length ?? 0} propert${props.data?.length === 1 ? "y" : "ies"} readable`}</dd></div>
       </dl>
       {!source.connected && <Notice tone="info">Connect Google Search Console to see your actual search queries, clicks and impressions. The connection uses the existing Google sign-in on the Search Console page.</Notice>}
       {source.sites?.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-sm">
-            <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <thead><tr className="text-left text-[11px] uppercase tracking-wide text-fg-muted">
               <th className="py-1 pr-3 font-medium">Website</th><th className="py-1 pr-3 font-medium">Property</th><th className="py-1 pr-3 font-medium">Stored data</th><th className="py-1 font-medium" /></tr></thead>
             <tbody>{source.sites.map((s: any) => (
-              <tr key={s.id} className="border-t border-slate-100 dark:border-slate-800">
+              <tr key={s.id} className="border-t border-line">
                 <td className="py-1.5 pr-3">{s.name}</td>
                 <td className="py-1.5 pr-3">{source.connected && props.data ? (
                   <Select aria-label={`Search Console property for ${s.name}`} value={s.property ?? ""} onChange={(e) => setProp.mutate({ id: s.id, p: e.target.value })} className="h-8">
                     <option value="">Not selected</option>
                     {props.data.map((p: any) => <option key={p.siteUrl} value={p.siteUrl}>{p.siteUrl}</option>)}
-                  </Select>) : (s.property ?? <span className="text-slate-400">Not selected</span>)}</td>
+                  </Select>) : (s.property ?? <span className="text-fg-subtle">Not selected</span>)}</td>
                 <td className="py-1.5 pr-3 text-xs">{s.rows ? `${fmtInt(s.rows)} rows${s.from ? ` · ${s.from} to ${s.to}` : ""}` : "None"}</td>
                 <td className="py-1.5 text-right"><Button size="sm" variant="secondary" disabled={!source.connected || !s.property} loading={sync.isPending && sync.variables === s.id}
                   onClick={() => sync.mutate(s.id)} icon={<RefreshCw className="h-3.5 w-3.5" />}>Sync</Button></td>
@@ -231,7 +231,7 @@ function SearchConsoleDetails({ source, onTest, testing }: { source: Source; onT
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <Link to="/search-console" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+        <Link to="/search-console" className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-fg hover:bg-surface-2">
           <ExternalLink className="h-3.5 w-3.5" /> {source.connected ? "Manage connection" : "Connect on the Search Console page"}</Link>
         <Button size="sm" variant="secondary" onClick={onTest} loading={testing} disabled={!source.connected} icon={<Wifi className="h-3.5 w-3.5" />}>Test connection</Button>
       </div>
@@ -269,13 +269,13 @@ function ProviderCard({ source, type, canManage, defaultOpen }: { source: Source
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">{ICONS[source.icon] ?? ICONS.database}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{source.name}</h3>
+            <h3 className="text-sm font-semibold text-fg">{source.name}</h3>
             <Badge tone={priceTone}>{price}</Badge>
             <Badge tone={tone}>{st}</Badge>
             {!source.managed && <Badge tone={source.enabled ? "indigo" : "gray"}>{source.enabled ? "Enabled" : "Disabled"}</Badge>}
           </div>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{CATEGORY[source.category] ?? source.category} · {source.description}</p>
-          {!source.managed && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+          <p className="mt-0.5 text-xs text-fg-muted">{CATEGORY[source.category] ?? source.category} · {source.description}</p>
+          {!source.managed && <p className="mt-1 text-xs text-fg-muted">
             Last successful sync: {source.last_success_at ? `${fmtDateTime(source.last_success_at)} (${timeAgo(source.last_success_at)})` : "Never"}
             {source.last_sync?.ok === false && source.last_sync_at ? ` · last attempt ${timeAgo(source.last_sync_at)} failed` : ""}
             {source.next_sync_at ? ` · next ${fmtDateTime(source.next_sync_at)}` : ""}
@@ -285,9 +285,9 @@ function ProviderCard({ source, type, canManage, defaultOpen }: { source: Source
         </div>
         {canManage && !source.managed && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <label className="mr-1 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <label className="mr-1 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-fg-muted">
               <input type="checkbox" role="switch" aria-label={`Enable ${source.name}`} checked={!!source.enabled} disabled={toggle.isPending}
-                onChange={(e) => toggle.mutate(e.target.checked)} className="h-4 w-4 rounded border-slate-300 text-brand-600" /> On
+                onChange={(e) => toggle.mutate(e.target.checked)} className="h-4 w-4 rounded border-line-strong text-brand-600" /> On
             </label>
             <Button size="sm" variant="secondary" icon={<Settings2 className="h-3.5 w-3.5" />} aria-expanded={open} onClick={() => setOpen(!open)}>Configure</Button>
             <Button size="sm" variant="secondary" icon={<Wifi className="h-3.5 w-3.5" />} loading={test.isPending} onClick={() => test.mutate()}>Test connection</Button>
@@ -304,7 +304,7 @@ function ProviderCard({ source, type, canManage, defaultOpen }: { source: Source
       )}
       {source.managed ? <div className="mt-3"><SearchConsoleDetails source={source} onTest={() => test.mutate()} testing={test.isPending} /></div> : null}
       {open && canManage && type && !source.managed && (
-        <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+        <div className="mt-4 border-t border-line pt-4">
           <SourceForm type={type} source={source} onCancel={() => setOpen(false)} onDone={(s, msg, ok) => { update(s); toast(msg, ok ? "success" : "error"); }} />
         </div>
       )}
@@ -333,14 +333,14 @@ export default function DataSources() {
   return (
     <>
       <PageHeader title="Search & Trends Data Sources" icon={<Database />} breadcrumbs={[{ label: "Settings", to: "/settings" }, { label: "Integrations" }, { label: "Search & Trends Data Sources" }]}
-        description="Configure where trend, suggestion and interest data comes from. Credentials are encrypted on the server and never shown again." />
+        description="Where trend, suggestion and interest data comes from. Credentials are encrypted and never shown again." />
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
         <div className="space-y-3">
           {!q.data.can_manage && <Notice tone="info">Only administrators can change data sources. You can see which sources are connected.</Notice>}
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <Card><div className="text-xs text-slate-500 dark:text-slate-400">Enabled sources</div><div className="mt-1 text-2xl font-semibold tabular-nums">{sources.filter((s) => s.enabled && !s.managed).length}</div></Card>
-            <Card><div className="text-xs text-slate-500 dark:text-slate-400">Connected</div><div className="mt-1 text-2xl font-semibold tabular-nums">{sources.filter((s) => s.status === "connected").length}</div></Card>
-            <Card><div className="text-xs text-slate-500 dark:text-slate-400">With errors</div><div className={`mt-1 text-2xl font-semibold tabular-nums ${sources.some((s) => s.status === "error") ? "text-red-600 dark:text-red-400" : ""}`}>{sources.filter((s) => s.status === "error").length}</div></Card>
+            <Card><div className="text-xs text-fg-muted">Enabled sources</div><div className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums">{sources.filter((s) => s.enabled && !s.managed).length}</div></Card>
+            <Card><div className="text-xs text-fg-muted">Connected</div><div className="mt-0.5 text-xl font-semibold tracking-tight tabular-nums">{sources.filter((s) => s.status === "connected").length}</div></Card>
+            <Card><div className="text-xs text-fg-muted">With errors</div><div className={`mt-0.5 text-xl font-semibold tracking-tight tabular-nums ${sources.some((s) => s.status === "error") ? "text-red-600 dark:text-red-400" : ""}`}>{sources.filter((s) => s.status === "error").length}</div></Card>
           </div>
           {sources.map((s) => <ProviderCard key={s.key} source={s} type={types[s.provider]} canManage={!!q.data.can_manage} defaultOpen={s.key === "google_trends" && !s.last_success_at && !!q.data.can_manage} />)}
           {q.data.can_manage && multiple.map((t) => (

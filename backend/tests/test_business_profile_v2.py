@@ -267,11 +267,12 @@ def _mkt(saved=None, places=(), source="assumed: no evidence and no saved market
 def test_neither_path_can_run_lists_exactly_what_is_missing(monkeypatch):
     lists = {"services": [], "detected_services": [], "locations": []}
     (disc, _s, block), warnings = _discover(lists, _mkt(), False, [], monkeypatch)
-    assert block["status"] == "needs_profile" and disc["competitors"] == []
-    assert block["paths"]["verified"]["status"] == "not_ready" and block["paths"]["provisional"]["status"] == "not_ready"
+    assert block["status"] == "needs_input" and disc["competitors"] == []
+    assert block["paths"]["verified"]["status"] == "skipped" and block["paths"]["provisional"]["status"] == "not_ready"
     text = " ".join(block["missing"])
-    assert "Business Profile" in text and "Verified services" in text and "Detected services" in text and "Saved target market" in text
-    assert "html lang" not in text.lower() and warnings and "Provisional path" in warnings[0]
+    # only what the website path needs: a Business Profile is never listed as a requirement
+    assert "Business Profile" not in text and "Website services" in text and "Saved target market" in text
+    assert "html lang" not in text.lower() and warnings and warnings[0].startswith("Competitor discovery did not run")
 
 
 def test_provisional_path_runs_without_a_profile_and_is_labelled(monkeypatch):
@@ -280,7 +281,7 @@ def test_provisional_path_runs_without_a_profile_and_is_labelled(monkeypatch):
     mkt = _mkt(saved={"country": "us", "areas": ["Springfield"]}, source="the project's saved market")
     (disc, _s, block), _w = _discover(lists, mkt, False, detected, monkeypatch)
     pb = block["paths"]["provisional"]
-    assert block["status"] == "ran" and block["provisional"] and pb["status"] == "ran" and block["paths"]["verified"]["status"] == "not_ready"
+    assert block["status"] == "ran" and block["provisional"] and pb["status"] == "ran" and block["paths"]["verified"]["status"] == "skipped"
     assert pb["inputs"]["services"] == ["Web Design", "SEO"] and pb["inputs"]["places"] == ["springfield"]  # low-confidence service left out
     assert [d["name"] for d in pb["inputs"]["detected_used"]] == ["Web Design", "SEO"]
     rival = disc["competitors"][0]

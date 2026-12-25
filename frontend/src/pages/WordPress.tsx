@@ -59,7 +59,7 @@ function Overview({ siteId, go }: { siteId: number; go: (t: Tab) => void }) {
         { label: "Rolled back", value: fmtInt(o.rolled_back) },
         { label: "Avg. audit score change", value: o.average_score_change === null ? NA : <Delta value={o.average_score_change} />, tooltip: o.score_note },
       ]} />
-      <p className="text-xs text-slate-500">{o.score_note} Based on {fmtInt(o.comparisons)} comparison(s).</p>
+      <p className="text-xs text-fg-muted">{o.score_note} Based on {fmtInt(o.comparisons)} comparison(s).</p>
       {(all.data?.items.length ?? 0) > 1 && (
         <Card title="All connected WordPress sites" padded={false}>
           <DataTable dense rows={all.data!.items} rowKey={(r) => r.id} columns={[
@@ -102,18 +102,18 @@ function Connection({ siteId }: { siteId: number }) {
           <Card title={c.site_name || "WordPress site"} description={<Url href={c.base_url} />}
             actions={<Badge tone={CONN_STATUS[c.status]?.[0]}>{CONN_STATUS[c.status]?.[1] ?? c.status}</Badge>}>
             <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-              <div><dt className="text-xs text-slate-500">User</dt><dd>{c.username}{c.user?.roles?.length ? ` (${c.user.roles.join(", ")})` : ""}</dd></div>
-              <div><dt className="text-xs text-slate-500">Credentials</dt><dd>{c.credential_hint ?? "None saved"}</dd></div>
-              <div><dt className="text-xs text-slate-500">SEO plugin</dt><dd>{c.seo_plugin ? titleCase(c.seo_plugin) : "None detected"}</dd></div>
-              <div><dt className="text-xs text-slate-500">Companion plugin</dt><dd>{c.companion?.active ? `Active (v${c.companion.version})` : "Not installed"}</dd></div>
-              <div><dt className="text-xs text-slate-500">Elementor publishing</dt><dd>{!c.companion?.active ? "Needs the companion plugin 1.1" : c.companion.elementor?.supported ? `Supported (Elementor ${c.companion.elementor.version})` : c.companion.elementor ? "Elementor not active or too old" : "Update the companion plugin to 1.1"}</dd></div>
-              <div><dt className="text-xs text-slate-500">SEO fields we can write</dt><dd>{c.seo_writable.length ? c.seo_writable.join(", ") : "None"}</dd></div>
-              <div><dt className="text-xs text-slate-500">Can edit</dt><dd>{[c.can_edit_pages && "pages", c.can_edit_posts && "posts"].filter(Boolean).join(", ") || "Nothing"}{c.can_read_drafts ? " · reads drafts" : ""}</dd></div>
-              <div><dt className="text-xs text-slate-500">Last tested</dt><dd>{c.last_tested_at ? fmtDateTime(c.last_tested_at) : "Never"}</dd></div>
-              <div><dt className="text-xs text-slate-500">Last sync</dt><dd>{c.last_sync_at ? fmtDateTime(c.last_sync_at) : "Never"}</dd></div>
+              <div><dt className="text-xs text-fg-muted">User</dt><dd>{c.username}{c.user?.roles?.length ? ` (${c.user.roles.join(", ")})` : ""}</dd></div>
+              <div><dt className="text-xs text-fg-muted">Credentials</dt><dd>{c.credential_hint ?? "None saved"}</dd></div>
+              <div><dt className="text-xs text-fg-muted">SEO plugin</dt><dd>{c.seo_plugin ? titleCase(c.seo_plugin) : "None detected"}</dd></div>
+              <div><dt className="text-xs text-fg-muted">Companion plugin</dt><dd>{c.companion?.active ? `Active (v${c.companion.version})` : "Not installed"}</dd></div>
+              <div><dt className="text-xs text-fg-muted">Elementor publishing</dt><dd>{!c.companion?.active ? "Needs the companion plugin 1.1" : c.companion.elementor?.supported ? `Supported (Elementor ${c.companion.elementor.version})` : c.companion.elementor ? "Elementor not active or too old" : "Update the companion plugin to 1.1"}</dd></div>
+              <div><dt className="text-xs text-fg-muted">SEO fields we can write</dt><dd>{c.seo_writable.length ? c.seo_writable.join(", ") : "None"}</dd></div>
+              <div><dt className="text-xs text-fg-muted">Can edit</dt><dd>{[c.can_edit_pages && "pages", c.can_edit_posts && "posts"].filter(Boolean).join(", ") || "Nothing"}{c.can_read_drafts ? " · reads drafts" : ""}</dd></div>
+              <div><dt className="text-xs text-fg-muted">Last tested</dt><dd>{c.last_tested_at ? fmtDateTime(c.last_tested_at) : "Never"}</dd></div>
+              <div><dt className="text-xs text-fg-muted">Last sync</dt><dd>{c.last_sync_at ? fmtDateTime(c.last_sync_at) : "Never"}</dd></div>
             </dl>
             {c.last_error && <div className="mt-3"><Notice tone="warn">{c.last_error}</Notice></div>}
-            {c.advice.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-400">{c.advice.map((a: string) => <li key={a}>{a}</li>)}</ul>}
+            {c.advice.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-fg-muted">{c.advice.map((a: string) => <li key={a}>{a}</li>)}</ul>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button icon={<ShieldCheck className="h-4 w-4" />} loading={test.isPending} disabled={c.status === "disconnected"} onClick={() => test.mutate()}>Test connection</Button>
               <Button onClick={() => setForm({ base_url: c.base_url, username: c.username, app_password: "" })}>{c.status === "disconnected" ? "Reconnect" : "Edit / reconnect"}</Button>
@@ -137,9 +137,9 @@ function Connection({ siteId }: { siteId: number }) {
         {test.error && <ErrorBox error={test.error} />}
       </div>
       <Card title="Companion plugin (optional)" description="Needed to write Yoast or Rank Math SEO titles, descriptions and canonicals.">
-        <p className="text-sm text-slate-600 dark:text-slate-400">AIOSEO supports title and description writes through its own REST fields. Yoast and Rank Math do not expose SEO fields for writing, so the small QRM SEO Connector plugin adds a secured endpoint (Editor capability checks, sanitised input).</p>
+        <p className="text-sm text-fg-muted">AIOSEO supports title and description writes through its own REST fields. Yoast and Rank Math do not expose SEO fields for writing, so the small QRM SEO Connector plugin adds a secured endpoint (Editor capability checks, sanitised input).</p>
         <Button className="mt-3" icon={<Download className="h-4 w-4" />} onClick={() => api.download("/wordpress/companion-plugin", undefined, "qrm-seo-connector.zip")}>Download plugin (.zip)</Button>
-        <p className="mt-2 text-xs text-slate-500">Install it on a staging site first. Without it, those fields are listed as “not writable” and never reported as synced or published.</p>
+        <p className="mt-2 text-xs text-fg-muted">Install it on a staging site first. Without it, those fields are listed as “not writable” and never reported as synced or published.</p>
       </Card>
       <ConfirmDialog open={confirmDisconnect} danger title="Disconnect WordPress?" confirmLabel="Disconnect" loading={disconnect.isPending}
         message="The saved Application Password is deleted. Synced pages, recommendations, backups and history are kept. You can also revoke the Application Password in WordPress."
@@ -177,7 +177,7 @@ function Pages({ siteId, onAnalyzed }: { siteId: number; onAnalyzed: () => void 
       <div className="flex flex-wrap items-center gap-2">
         <Button icon={<RefreshCw className="h-4 w-4" />} disabled={!connected || !!syncJob} loading={sync.isPending} onClick={() => sync.mutate("incremental")}>Sync changes</Button>
         <Button disabled={!connected || !!syncJob} onClick={() => sync.mutate("full")}>Full sync</Button>
-        {last && <span className="text-xs text-slate-500">Last sync {timeAgo(last.finished_at ?? last.started_at)}: <Badge tone={last.status === "completed" ? "green" : last.status === "failed" ? "red" : "amber"}>{titleCase(last.status)}</Badge>{" "}
+        {last && <span className="text-xs text-fg-muted">Last sync {timeAgo(last.finished_at ?? last.started_at)}: <Badge tone={last.status === "completed" ? "green" : last.status === "failed" ? "red" : "amber"}>{titleCase(last.status)}</Badge>{" "}
           {fmtInt(last.counts?.created ?? 0)} new · {fmtInt(last.counts?.updated ?? 0)} updated{last.counts?.removed ? ` · ${fmtInt(last.counts.removed)} removed` : ""}</span>}
       </div>
       <JobProgress jobId={syncJob} onDone={() => { setSyncJob(null); qc.invalidateQueries({ queryKey: ["wp-pages", siteId] }); runs.refetch(); qc.invalidateQueries({ queryKey: ["wp-overview", siteId] }); }} />
@@ -196,7 +196,7 @@ function Pages({ siteId, onAnalyzed }: { siteId: number; onAnalyzed: () => void 
             <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} loading={analyze.isPending} disabled={!!analyzeJob} onClick={() => analyze.mutate()}>Analyse with AI</Button>
             <Button onClick={() => setSelected([])}>Clear</Button>
           </div>
-          <p className="mt-1 text-xs text-slate-500">Each page is audited live, then the AI suggests changes using measured data only. Suggestions wait for your approval.</p>
+          <p className="mt-1 text-xs text-fg-muted">Each page is audited live, then the AI suggests changes using measured data only. Suggestions wait for your approval.</p>
         </Card>)}
       <JobProgress jobId={analyzeJob} onDone={() => { setAnalyzeJob(null); setSelected([]); qc.invalidateQueries({ queryKey: ["wp-pages", siteId] }); qc.invalidateQueries({ queryKey: ["wp-recs"] }); toast("Analysis finished — review the recommendations"); onAnalyzed(); }} />
       {analyze.error && <ErrorBox error={analyze.error} />}{audit.error && <ErrorBox error={audit.error} />}{elCheck.error && <ErrorBox error={elCheck.error} />}
@@ -212,9 +212,9 @@ function Pages({ siteId, onAnalyzed }: { siteId: number; onAnalyzed: () => void 
                   <button type="button" className="text-[10px] text-brand-700 underline dark:text-brand-300" disabled={elCheck.isPending}
                     onClick={(e) => { e.stopPropagation(); elCheck.mutate(r.id); }}>{r.elementor.checked ? "re-check" : "check content"}</button></div>)}</div> },
               { key: "s", header: "Status", render: (r) => r.removed ? <Badge tone="gray">Removed</Badge> : <Badge tone={r.status === "publish" ? "green" : "gray"}>{titleCase(r.status)}</Badge> },
-              { key: "seo", header: "SEO title / description", render: (r) => <div className="max-w-xs text-xs"><div className="truncate">{r.seo_title ?? <span className="text-slate-400">{NA}</span>}</div><div className="truncate text-slate-500">{r.meta_description ?? NA}</div></div> },
+              { key: "seo", header: "SEO title / description", render: (r) => <div className="max-w-xs text-xs"><div className="truncate">{r.seo_title ?? <span className="text-fg-subtle">{NA}</span>}</div><div className="truncate text-fg-muted">{r.meta_description ?? NA}</div></div> },
               { key: "w", header: "Words", align: "right", render: (r) => fmtInt(r.word_count) },
-              { key: "a", header: "Audit", align: "right", render: (r) => r.audit_score === null ? (r.status === "publish" && !r.removed ? <Button size="sm" loading={audit.isPending && audit.variables === r.id} onClick={() => audit.mutate(r.id)}>Audit</Button> : <span className="text-slate-400">{NA}</span>) : <span title={r.audit_at ? fmtDateTime(r.audit_at) : undefined}>{r.audit_score}/100</span> },
+              { key: "a", header: "Audit", align: "right", render: (r) => r.audit_score === null ? (r.status === "publish" && !r.removed ? <Button size="sm" loading={audit.isPending && audit.variables === r.id} onClick={() => audit.mutate(r.id)}>Audit</Button> : <span className="text-fg-subtle">{NA}</span>) : <span title={r.audit_at ? fmtDateTime(r.audit_at) : undefined}>{r.audit_score}/100</span> },
               { key: "r", header: "Recs", align: "right", render: (r) => { const n = Object.values(r.recommendations ?? {}).reduce((a: number, b: any) => a + b, 0) as number; return n ? fmtInt(n) : "–"; } },
               { key: "m", header: "Modified", render: (r) => <span className="text-xs">{r.modified_gmt ? fmtDateTime(r.modified_gmt + "Z") : NA}</span> },
             ]} />
@@ -259,14 +259,14 @@ function Recommendations({ siteId, openOp }: { siteId: number; openOp: (id: numb
           <option value="applied">Published</option><option value="rejected">Rejected</option><option value="reverted">Rolled back</option><option value="all">All</option>
         </Select>
         {selected.length > 0 && <>
-          <span className="text-xs text-slate-500">{selected.length} selected</span>
+          <span className="text-xs text-fg-muted">{selected.length} selected</span>
           <Button size="sm" disabled={!approvable.length} loading={bulk.isPending} onClick={() => bulk.mutate({ ids: approvable.map((r) => r.id), to: "approved" })}>Approve ({approvable.length})</Button>
           <Button size="sm" onClick={() => setBulkReject(true)}>Reject…</Button>
           <Button size="sm" disabled={!publishable.length} onClick={() => setConfirmPublish(true)}>Publish several… ({publishable.length})</Button>
         </>}
       </div>
       <PublishStatusLegend />
-      <p className="text-xs text-slate-500">Approval applies to one exact version. Open a recommendation to review and publish it on its own (recommended). High-impact changes (canonical) must be approved one at a time from the review panel. Nothing is sent to WordPress until you press Publish.</p>
+      <p className="text-xs text-fg-muted">Approval applies to one exact version. Open a recommendation to review and publish it on its own (recommended). High-impact changes (canonical) must be approved one at a time from the review panel. Nothing is sent to WordPress until you press Publish.</p>
       {bulkResult && <Notice>{bulkResult}</Notice>}
       {bulk.error && <ErrorBox error={bulk.error} />}{publish.error && <ErrorBox error={publish.error} />}
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
@@ -277,10 +277,10 @@ function Recommendations({ siteId, openOp }: { siteId: number; openOp: (id: numb
               { key: "sel", header: "", width: "2rem", render: (r) => <input type="checkbox" aria-label={`Select recommendation ${r.id}`} checked={selected.includes(r.id)} onClick={(e) => e.stopPropagation()} onChange={() => setSelected((s) => (s.includes(r.id) ? s.filter((x) => x !== r.id) : [...s, r.id]))} /> },
               { key: "p", header: "Page", render: (r) => <div className="max-w-[14rem]"><div className="truncate text-xs font-medium">{r.page_title ?? r.url}</div></div> },
               { key: "e", header: "Change", render: (r) => <span className="text-xs">{TYPE_LABEL[r.element] ?? r.element_label}{r.high_impact && <Badge tone="red">high impact</Badge>}</span> },
-              { key: "c", header: "Current → suggested", render: (r) => <div className="max-w-md text-xs"><div className="truncate text-slate-500 line-through decoration-slate-300">{r.original_value || "(empty)"}</div><div className="truncate">{r.proposed_value}</div></div> },
+              { key: "c", header: "Current → suggested", render: (r) => <div className="max-w-md text-xs"><div className="truncate text-fg-muted line-through decoration-slate-300">{r.original_value || "(empty)"}</div><div className="truncate">{r.proposed_value}</div></div> },
               { key: "k", header: "Keyword", render: (r) => <span className="text-xs">{r.target_query ?? NA}</span> },
               { key: "cf", header: "Confidence", render: (r) => <span className="text-xs">{r.details?.confidence ? titleCase(r.details.confidence) : NA}</span> },
-              { key: "s", header: "Status", render: (r) => <div className="flex items-center gap-1"><StatusBadge status={r.status} /><span className="text-[10px] text-slate-400">v{r.version}</span></div> },
+              { key: "s", header: "Status", render: (r) => <div className="flex items-center gap-1"><StatusBadge status={r.status} /><span className="text-[10px] text-fg-subtle">v{r.version}</span></div> },
               { key: "pub", header: "Publishing", render: (r) => <PublishStatusBadge c={r} /> },
             ]} />
           <div className="p-2"><Pagination page={page} perPage={50} total={q.data!.total} onPage={setPage} /></div>
@@ -292,8 +292,8 @@ function Recommendations({ siteId, openOp }: { siteId: number; openOp: (id: numb
       <ConfirmDialog open={confirmPublish} danger title={`Publish ${publishable.length} change(s) to the live website?`} confirmLabel={`Publish ${publishable.length} change(s)`} loading={publish.isPending}
         message={<div className="space-y-2"><p>Each change below is written to WordPress, read back to verify it, and can be rolled back. Publishing one change at a time from its review panel is the default; use this only for changes you have each checked.</p>
           <ul className="max-h-64 space-y-1 overflow-auto text-xs">{publishable.map((r) => (
-            <li key={r.id} className="rounded bg-slate-50 p-1.5 dark:bg-slate-800/50"><span className="font-medium">#{r.id} {TYPE_LABEL[r.element] ?? r.element_label}</span> · {r.page_title ?? r.url}
-              <div className="truncate text-slate-500 line-through">{r.original_value || "(empty)"}</div><div className="truncate">{r.proposed_value}</div></li>))}</ul></div>}
+            <li key={r.id} className="rounded bg-surface-2 p-1.5"><span className="font-medium">#{r.id} {TYPE_LABEL[r.element] ?? r.element_label}</span> · {r.page_title ?? r.url}
+              <div className="truncate text-fg-muted line-through">{r.original_value || "(empty)"}</div><div className="truncate">{r.proposed_value}</div></li>))}</ul></div>}
         onConfirm={() => publish.mutate(publishable.map((r) => r.id))} onCancel={() => setConfirmPublish(false)} />
     </div>
   );
@@ -320,7 +320,7 @@ function Publishing({ siteId, openOp }: { siteId: number; openOp: (id: number) =
               { key: "k", header: "Action", render: (r) => <span className="text-xs">{r.kind === "rollback" ? "Rollback" : "Publish"}{r.element ? ` · ${TYPE_LABEL[r.element] ?? r.element}` : ""}</span> },
               { key: "p", header: "Page", render: (r) => <div className="max-w-xs truncate text-xs">{r.page_title ?? r.url ?? NA}</div> },
               { key: "s", header: "Result", render: (r) => <OpStatus status={r.status} /> },
-              { key: "e", header: "Detail", render: (r) => <div className="max-w-xs truncate text-xs text-slate-500">{r.error ?? (r.status === "verified" ? "Read back from WordPress and matched" : "")}</div> },
+              { key: "e", header: "Detail", render: (r) => <div className="max-w-xs truncate text-xs text-fg-muted">{r.error ?? (r.status === "verified" ? "Read back from WordPress and matched" : "")}</div> },
               { key: "id", header: "Operation ID", render: (r) => <code className="text-[10px]">{r.op_uid.slice(0, 8)}</code> },
             ]} />
           <div className="p-2"><Pagination page={page} perPage={50} total={q.data!.total} onPage={setPage} /></div>
@@ -345,7 +345,7 @@ function Results({ siteId, openOp }: { siteId: number; openOp: (id: number) => v
           actions={<div className="flex items-center gap-2"><span className="text-sm tabular-nums">{c.before_score ?? NA} → {c.after_score ?? NA}</span><Delta value={c.score_delta} />
             <Button size="sm" onClick={() => setExpanded(expanded === c.id ? null : c.id)}>{expanded === c.id ? "Hide" : "Details"}</Button>
             <Button size="sm" onClick={() => openOp(c.operation_id)}>Operation</Button></div>}>
-          <div className="text-xs text-slate-500">{c.resolved.length} resolved · {c.introduced.length} new · {c.remaining.length} remaining</div>
+          <div className="text-xs text-fg-muted">{c.resolved.length} resolved · {c.introduced.length} new · {c.remaining.length} remaining</div>
           {expanded === c.id && <div className="mt-3"><ComparisonView c={c} /></div>}
         </Card>))}
     </div>
@@ -362,7 +362,7 @@ export default function WordPressPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="WordPress Automation" icon={<Plug className="h-5 w-5" />}
-        description="Sync WordPress pages, review AI recommendations, and publish only what you approve. Every publish is backed up, verified and can be rolled back." />
+        description="Sync pages and publish only what you approve. Every publish is backed up and can be rolled back." />
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "connection", label: "Connection" }, { id: "pages", label: "Synced pages" },
         { id: "recommendations", label: "AI recommendations" }, { id: "publishing", label: "Publishing history" }, { id: "history", label: "Change history" }, { id: "monitoring", label: "SEO monitoring" },

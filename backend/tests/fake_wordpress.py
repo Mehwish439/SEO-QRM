@@ -130,6 +130,19 @@ async def collection(req: Request):
         return _err(401, "rest_not_logged_in", "You are not currently logged in.")
     STATE["requests"].append(str(req.url))
     t = _type_of(req)
+    if req.method == "POST":  # create a new item (Content Studio drafts); records exactly what was sent
+        if STATE["faults"].get("forbid_create"):
+            return _err(403, "rest_cannot_create", "Sorry, you are not allowed to create posts as this user.")
+        body = await req.json()
+        STATE["writes"].append({"key": (t, None), "body": body, "create": True})
+        new_id = max([k[1] for k in STATE["items"]] + [99]) + 1
+        k = (t, new_id)
+        STATE["items"][k] = {"title": body.get("title") or "", "slug": body.get("slug") or f"item-{new_id}",
+                             "status": "publish" if STATE["faults"].get("force_publish") else body.get("status", "draft"),
+                             "author": 2, "content": body.get("content") or "", "seo": {"title": "", "description": ""}, "featured_media": 0,
+                             "categories": [], "tags": []}
+        STATE["modified"][k] = BASE_TIME + timedelta(hours=1)
+        return JSONResponse(_obj(k, True), status_code=201)
     statuses = (req.query_params.get("status") or "publish").split(",")
     edit = req.query_params.get("context") == "edit"
     keys = [k for k in STATE["items"] if k[0] == t and STATE["items"][k]["status"] in statuses]
@@ -289,7 +302,7 @@ app = Starlette(routes=[
     Route("/wp-json/", root), Route("/wp-json/wp/v2/users/me", me),
     Route("/wp-json/wp/v2/media", media_list), Route("/wp-json/wp/v2/media/{id:int}", media_item, methods=["GET", "POST"]),
     Route("/wp-json/wp/v2/categories", terms), Route("/wp-json/wp/v2/tags", terms),
-    Route("/wp-json/wp/v2/{kind:str}", collection), Route("/wp-json/wp/v2/{kind:str}/{id:int}", item, methods=["GET", "POST"]),
+    Route("/wp-json/wp/v2/{kind:str}", collection, methods=["GET", "POST"]), Route("/wp-json/wp/v2/{kind:str}/{id:int}", item, methods=["GET", "POST"]),
     Route("/wp-json/qrm-seo/v1/status", companion_status), Route("/wp-json/qrm-seo/v1/seo", companion_batch),
     Route("/wp-json/qrm-seo/v1/seo/{kind:str}/{id:int}", companion_one, methods=["GET", "POST"]),
     Route("/wp-json/qrm-seo/v1/elementor/{kind:str}/{id:int}", el_read),

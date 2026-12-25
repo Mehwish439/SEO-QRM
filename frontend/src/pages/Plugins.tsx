@@ -21,7 +21,7 @@ function ConnectModal({ p, onClose }: { p: Plug; onClose: () => void }) {
       <div className="space-y-3">{p.fields.map((f) => (
         <Field key={f.name} label={f.label + (f.required ? "" : " (optional)")} hint={f.secret && f.has_value ? "Stored encrypted. Leave empty to keep it." : undefined}>
           <Input type={f.secret ? "password" : "text"} autoComplete="off" placeholder={f.secret && f.has_value ? "••••••••" : f.placeholder} value={vals[f.name] ?? ""} onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })} /></Field>))}
-        <p className="text-xs text-slate-500">{p.limitations}</p>{save.error && <ErrorBox error={save.error} />}</div>
+        <p className="text-xs text-fg-muted">{p.limitations}</p>{save.error && <ErrorBox error={save.error} />}</div>
     </Modal>
   );
 }
@@ -36,14 +36,14 @@ function PluginCard({ p }: { p: Plug }) {
   const connected = p.status !== "not_connected" && p.status !== "planned";
   return (
     <Card title={p.name} description={p.description} actions={<Badge tone={TONE[p.status]}>{p.status.replace("_", " ")}</Badge>}>
-      <p className="mb-2 line-clamp-2 text-xs text-slate-500" title={p.limitations}>{p.limitations}</p>
+      <p className="mb-2 line-clamp-2 text-xs text-fg-muted" title={p.limitations}>{p.limitations}</p>
       {p.plugin_status === "available" && <div className="flex flex-wrap gap-2">
         <Button variant={connected ? "secondary" : "primary"} onClick={() => setEdit(true)}>{connected ? "Edit" : "Connect"}</Button>
         {connected && <Button loading={test.isPending} onClick={() => test.mutate()}>Test connection</Button>}
         {connected && p.can_import && <Button loading={imp.isPending} onClick={() => imp.mutate()}>Import data</Button>}
         {connected && <Button variant="danger" loading={off.isPending} onClick={() => confirm(`Disconnect ${p.name}?`) && off.mutate()}>Disconnect</Button>}</div>}
       {p.plugin_status === "managed" && <p className="text-sm">Managed in the app: open <b>{p.id === "google_search_console" ? "Search Console" : p.id === "google_analytics_4" ? "Settings → Integrations → Google Analytics 4" : "Page Speed / General Settings"}</b>.</p>}
-      {p.last_tested_at && <p className="mt-2 text-xs text-slate-500">Last tested {fmtDateTime(p.last_tested_at)}</p>}
+      {p.last_tested_at && <p className="mt-2 text-xs text-fg-muted">Last tested {fmtDateTime(p.last_tested_at)}</p>}
       {p.last_error && <div className="mt-2"><Notice tone="warn">{p.last_error}</Notice></div>}
       {test.data?.ok && <div className="mt-2"><Notice tone="success">{test.data.message}</Notice></div>}
       {p.last_import?.message && <div className="mt-2"><Notice>{p.last_import.message}</Notice></div>}
@@ -59,7 +59,7 @@ export default function Plugins() {
   if (q.error) return <ErrorBox error={q.error} />;
   return (
     <>
-      <PageHeader icon={<PlugIcon />} title="Integrations" description="Connect your own tools and services" />
+      <PageHeader icon={<PlugIcon />} title="Platform Connections" description="WordPress, Shopify and other tools connected to this project" />
       <div className="mb-3"><Notice>{q.data!.notice}</Notice></div>
       <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">{q.data!.plugins.map((p) => <PluginCard key={p.id} p={p} />)}</div>
     </>

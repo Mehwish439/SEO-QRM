@@ -12,6 +12,7 @@ from typing import Any
 
 import anthropic
 
+from . import usage
 from .errors import AIAuthError, AIConfigError, AIError, AIRateLimitError, AITokenLimitError, AIUnavailableError, redact
 
 LABEL = "Anthropic Claude"
@@ -67,7 +68,13 @@ def map_exception(exc: Exception, key: str | None) -> AIError:
             retry = float(exc.response.headers.get("retry-after", ""))
         except (ValueError, AttributeError):
             pass
-        return AIRateLimitError(f"{LABEL} is rate limiting requests. Wait and try again, or choose another provider yourself.{detail}", retry)
+        from .providers import rate_info  # one parser for every provider's "tokens per minute" / "try again in" wording
+
+        category, reset = rate_info(detail)
+        retry = retry if retry is not None else reset
+        what = f" ({category})" if category else ""
+        return AIRateLimitError(f"{LABEL} is rate limiting requests{what}. Wait and try again, or choose another provider.{detail}", retry, category,
+                                quota=bool(category and category.endswith("per day")))
     if status == 529 or etype == "overloaded_error":
         return AIUnavailableError(f"{LABEL} is temporarily overloaded (HTTP 529). Try again in a few minutes.")
     if status >= 500:
@@ -88,6 +95,8 @@ async def chat(key: str, model: str, system: str, prompt: str, max_tokens: int) 
     except Exception as exc:  # noqa: BLE001 - every SDK error is mapped to a typed, redacted AIError
         raise map_exception(exc, key) from None
     stop = getattr(resp, "stop_reason", None)
+    used = getattr(resp, "usage", None)
+    usage.record(getattr(used, "input_tokens", None), getattr(used, "output_tokens", None), stop)
     if stop == "refusal":
         raise AIError(f"{LABEL} declined this request (safety refusal). Rephrase the request or choose another provider yourself.")
     text = "".join(getattr(b, "text", "") for b in (resp.content or []) if getattr(b, "type", "") == "text").strip()

@@ -25,12 +25,20 @@ const Serp = lazy(() => import("./pages/Serp"));
 const Content = lazy(() => import("./pages/Content"));
 const Competitors = lazy(() => import("./pages/Competitors"));
 const Backlinks = lazy(() => import("./pages/Backlinks"));
+const BacklinkOverview = lazy(() => import("./pages/backlinks/Overview"));
+const BacklinkGaps = lazy(() => import("./pages/backlinks/Gaps"));
+const LinkOpportunities = lazy(() => import("./pages/backlinks/Opportunities"));
+const BacklinkStrategy = lazy(() => import("./pages/backlinks/Strategy"));
+const Outreach = lazy(() => import("./pages/backlinks/Outreach"));
+const BacklinkSources = lazy(() => import("./pages/backlinks/Sources"));
+const BacklinkImports = lazy(() => import("./pages/backlinks/Imports"));
 const SearchConsole = lazy(() => import("./pages/SearchConsole"));
 const Monitoring = lazy(() => import("./pages/Monitoring"));
 const Reports = lazy(() => import("./pages/Reports"));
 const AiProviders = lazy(() => import("./pages/AiProviders"));
 const Agent = lazy(() => import("./pages/Agent"));
 const GrowthPlan = lazy(() => import("./pages/GrowthPlan"));
+const Strategies = lazy(() => import("./pages/Strategies"));
 const SeoStrategy = lazy(() => import("./pages/SeoStrategy"));
 const Recommendations = lazy(() => import("./pages/Recommendations"));
 const Optimization = lazy(() => import("./pages/Optimization"));
@@ -69,12 +77,20 @@ export default function App() {
             <Route path="/serp" element={<Serp />} />
             <Route path="/content" element={<Content />} />
             <Route path="/competitors" element={<Competitors />} />
-            <Route path="/backlinks" element={<Backlinks />} />
+            <Route path="/backlinks" element={<BacklinkOverview />} />
+            <Route path="/backlinks/profile" element={<Backlinks />} />
+            <Route path="/backlinks/gaps" element={<BacklinkGaps />} />
+            <Route path="/backlinks/opportunities" element={<LinkOpportunities />} />
+            <Route path="/backlinks/strategy" element={<BacklinkStrategy />} />
+            <Route path="/backlinks/outreach" element={<Outreach />} />
+            <Route path="/backlinks/sources" element={<BacklinkSources />} />
+            <Route path="/backlinks/imports" element={<BacklinkImports />} />
             <Route path="/search-console" element={<SearchConsole />} />
             <Route path="/monitoring" element={<Monitoring />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/agent" element={<Agent />} />
             <Route path="/growth" element={<GrowthPlan />} />
+            <Route path="/strategies" element={<Strategies />} />
             <Route path="/strategy" element={<SeoStrategy />} />
             <Route path="/recommendations" element={<Recommendations />} />
             <Route path="/optimization" element={<Optimization />} />

@@ -303,9 +303,12 @@ def add_competitor(site_id: int, body: CompetitorIn, user: User = Depends(curren
     url = normalize_url(checked_url(body.url))
     if not url:
         raise HTTPException(422, "Invalid URL")
-    if len(comp_service.active_competitors(db, site.id)) >= 10:
-        raise HTTPException(400, "A site can have at most 10 active competitors")
+    if len(comp_service.active_competitors(db, site.id)) >= comp_service.competitor_limit():
+        raise HTTPException(400, f"A site can have at most {comp_service.competitor_limit()} active competitors")
     domain = registrable_domain(urlsplit(url).hostname or "")
+    if db.scalar(select(func.count()).select_from(Competitor).where(Competitor.site_id == site.id, Competitor.domain == domain)):
+        # one business is one competitor (its other pages belong to the same record); other projects are not affected
+        raise HTTPException(409, f"{domain} is already one of this project's competitors.")
     comp = Competitor(site_id=site.id, name=(body.name or domain).strip(), url=url, domain=domain)
     db.add(comp)
     db.commit()
@@ -334,8 +337,8 @@ def decide_competitor(site_id: int, competitor_id: int, body: CompetitorDecision
     comp = db.get(Competitor, competitor_id)
     if comp is None or comp.site_id != site.id:
         raise HTTPException(404, "Competitor not found")
-    if body.decision == "kept" and not comp_service.is_active(comp) and len(comp_service.active_competitors(db, site.id)) >= 10:
-        raise HTTPException(400, "A site can have at most 10 active competitors. Reject one first.")
+    if body.decision == "kept" and not comp_service.is_active(comp) and len(comp_service.active_competitors(db, site.id)) >= comp_service.competitor_limit():
+        raise HTTPException(400, f"A site can have at most {comp_service.competitor_limit()} active competitors. Reject one first.")
     comp_service.decide(db, comp, body.decision, user.id)
     db.commit()
     return {"id": comp.id, **comp_service.review_fields(comp)}
@@ -360,6 +363,28 @@ def classify_competitor(site_id: int, competitor_id: int, body: CompetitorClassI
         raise HTTPException(422, str(exc)) from None
     db.commit()
     return {"id": comp.id, **comp_service.review_fields(comp)}
+
+
+@router.post("/sites/{site_id}/competitors/{competitor_id}/validate-ai")
+async def validate_competitor_ai(site_id: int, competitor_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Ask the configured AI provider for a second opinion on one competitor, from the evidence already stored for it. The answer is
+    labelled as AI and saved next to the rule-based validation; it never changes the verdict, the classification, the status or your
+    decision. Needs a discovery run that validated this competitor."""
+    from ..services import competitor_validation, service_review
+
+    site = get_site_for(db, user, site_id)
+    comp = db.get(Competitor, competitor_id)
+    if comp is None or comp.site_id != site.id:
+        raise HTTPException(404, "Competitor not found")
+    det = dict(comp.details or {})
+    if not isinstance(det.get("validation"), dict):
+        raise HTTPException(409, "This competitor has not been validated yet. Run competitor discovery again first.")
+    eff = service_review.effective(db, site)
+    block = await competitor_validation.ai_review(db, site, comp, list(eff.get("usable") or []))
+    det["validation"] = dict(det["validation"], ai=block)
+    comp.details = det
+    db.commit()
+    return {"id": comp.id, "ai": block, **comp_service.review_fields(comp)}
 
 
 class CompetitorCrawlIn(BaseModel):

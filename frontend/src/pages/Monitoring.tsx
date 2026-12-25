@@ -44,7 +44,7 @@ function AuditSummary({ crawlId, corrected = false }: { crawlId: number; correct
 
 function Summary({ m }: { m: any }) {
   const s = m.summary;
-  const none = <span className="text-slate-400">–</span>;
+  const none = <span className="text-fg-subtle">–</span>;
   if (!s) return none;
   if (m.kind === "uptime") {
     const entries = Object.entries(s as Record<string, any>);
@@ -54,7 +54,7 @@ function Summary({ m }: { m: any }) {
       <div className="max-w-xs text-xs">
         <div>{entries.length - down.length} of {entries.length} URL{entries.length === 1 ? "" : "s"} up</div>
         {down.slice(0, 3).map(([u, v]) => <div key={u} className="truncate text-red-600 dark:text-red-400" title={u}>{shortUrl(u)}: {v.status ?? "no response"}</div>)}
-        {down.length === 0 && entries.length === 1 && entries[0][1].response_ms != null && <div className="text-slate-500 dark:text-slate-400">{fmtMs(entries[0][1].response_ms)}</div>}
+        {down.length === 0 && entries.length === 1 && entries[0][1].response_ms != null && <div className="text-fg-muted">{fmtMs(entries[0][1].response_ms)}</div>}
       </div>
     );
   }
@@ -198,7 +198,7 @@ function Monitors({ siteId }: { siteId: number }) {
   };
 
   const columns: Column<any>[] = [
-    { key: "name", header: "Name", render: (m) => <div className="max-w-xs"><div className="font-medium text-slate-900 dark:text-slate-100">{m.name}</div><div className="text-xs text-slate-500 dark:text-slate-400">{String(m.kind_label ?? "").split(" (")[0]}</div></div> },
+    { key: "name", header: "Name", render: (m) => <div className="max-w-xs"><div className="font-medium text-fg">{m.name}</div><div className="text-xs text-fg-muted">{String(m.kind_label ?? "").split(" (")[0]}</div></div> },
     { key: "kind", header: "Kind", render: (m) => <Badge tone="blue">{KIND_SHORT[m.kind] ?? m.kind}</Badge> },
     { key: "interval", header: "Interval", render: (m) => fmtInterval(m.interval_hours) },
     {
@@ -212,7 +212,7 @@ function Monitors({ siteId }: { siteId: number }) {
     },
     { key: "last_run", header: "Last run", render: (m) => <span title={m.last_run ? fmtDateTime(m.last_run) : undefined}>{timeAgo(m.last_run)}</span> },
     { key: "status", header: "Last status", render: (m) => statusBadge(m.last_status) },
-    { key: "next_run", header: "Next run", render: (m) => (!m.enabled ? <span className="text-slate-400">paused</span> : m.next_run ? fmtDateTime(m.next_run) : "–") },
+    { key: "next_run", header: "Next run", render: (m) => (!m.enabled ? <span className="text-fg-subtle">paused</span> : m.next_run ? fmtDateTime(m.next_run) : "–") },
     { key: "summary", header: "Summary", render: (m) => <Summary m={m} /> },
     {
       key: "actions", header: "", align: "right", render: (m) => (
@@ -243,7 +243,7 @@ function Monitors({ siteId }: { siteId: number }) {
       {creating && kinds.data && <CreateMonitorModal siteId={siteId} kinds={kinds.data} onClose={() => setCreating(false)} />}
       <Modal open={!!deleting} onClose={() => setDeleting(null)} title="Delete monitor"
         footer={<><Button onClick={() => setDeleting(null)}>Cancel</Button><Button variant="danger" loading={remove.isPending} onClick={() => deleting && remove.mutate(deleting)}>Delete</Button></>}>
-        <p className="text-sm text-slate-700 dark:text-slate-300">Delete “{deleting?.name}”? Its schedule and stored state are removed. Alerts it already raised are kept.</p>
+        <p className="text-sm text-fg">Delete “{deleting?.name}”? Its schedule and stored state are removed. Alerts it already raised are kept.</p>
         {remove.error ? <div className="mt-3"><ErrorBox error={remove.error} /></div> : null}
       </Modal>
     </div>
@@ -275,12 +275,12 @@ function Alerts({ siteId }: { siteId: number }) {
     {
       key: "alert", header: "Alert", render: (a) => (
         <div className="max-w-2xl">
-          <div className={`flex items-center gap-2 ${a.read ? "text-slate-600 dark:text-slate-400" : "font-semibold text-slate-900 dark:text-slate-100"}`}>
+          <div className={`flex items-center gap-2 ${a.read ? "text-fg-muted" : "font-semibold text-fg"}`}>
             {!a.read && <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-label="Unread" />}
             {a.title}
             {a.data?.scope_corrected && <ScopeCorrectedBadge />}
           </div>
-          {a.message && <p className="mt-0.5 whitespace-pre-line break-words text-xs text-slate-600 dark:text-slate-400">{a.message}</p>}
+          {a.message && <p className="mt-0.5 whitespace-pre-line break-words text-xs text-fg-muted">{a.message}</p>}
         </div>
       ),
     },

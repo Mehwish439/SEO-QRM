@@ -12,7 +12,7 @@ import { fmtInt, shortUrl } from "../lib/format";
 
 const YesNo = ({ value, yes = "yes", no = "no" }: { value: boolean; yes?: string; no?: string }) =>
   value ? <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><Check className="h-3.5 w-3.5" />{yes}</span>
-    : <span className="inline-flex items-center gap-1 text-slate-400"><X className="h-3.5 w-3.5" />{no}</span>;
+    : <span className="inline-flex items-center gap-1 text-fg-subtle"><X className="h-3.5 w-3.5" />{no}</span>;
 
 const linkClass = "font-medium text-brand-700 hover:underline dark:text-brand-300";
 
@@ -50,9 +50,9 @@ export default function Local() {
   const perPage = 10;
 
   const businessColumns: Column<any>[] = [
-    { key: "name", header: "Name", render: (b) => <div className="max-w-xs"><div className="font-medium text-slate-900 dark:text-slate-100">{b.name || <span className="italic text-slate-400">no name</span>}</div><Url href={b.url} label={shortUrl(b.url, base)} className="text-xs" /></div> },
-    { key: "phone", header: "Phone", render: (b) => b.phone || <span className="text-slate-400">–</span> },
-    { key: "address", header: "Address", render: (b) => <span className="block max-w-xs break-words">{b.address || <span className="text-slate-400">–</span>}</span> },
+    { key: "name", header: "Name", render: (b) => <div className="max-w-xs"><div className="font-medium text-fg">{b.name || <span className="italic text-fg-subtle">no name</span>}</div><Url href={b.url} label={shortUrl(b.url, base)} className="text-xs" /></div> },
+    { key: "phone", header: "Phone", render: (b) => b.phone || <span className="text-fg-subtle">–</span> },
+    { key: "address", header: "Address", render: (b) => <span className="block max-w-xs break-words">{b.address || <span className="text-fg-subtle">–</span>}</span> },
     { key: "geo", header: "Geo", render: (b) => <YesNo value={b.has_geo} /> },
     { key: "hours", header: "Hours", render: (b) => <YesNo value={b.has_hours} /> },
     {
@@ -66,11 +66,11 @@ export default function Local() {
     },
   ];
   const locationColumns: Column<any>[] = [
-    { key: "url", header: "Page", render: (l) => <div className="max-w-sm"><Url href={l.url} label={shortUrl(l.url, base)} />{l.title && <div className="truncate text-xs text-slate-500 dark:text-slate-400">{l.title}</div>}</div> },
+    { key: "url", header: "Page", render: (l) => <div className="max-w-sm"><Url href={l.url} label={shortUrl(l.url, base)} />{l.title && <div className="truncate text-xs text-fg-muted">{l.title}</div>}</div> },
     { key: "words", header: "Words", align: "right", render: (l) => fmtInt(l.word_count) },
     { key: "schema", header: "Local schema", render: (l) => <YesNo value={l.has_local_schema} /> },
     { key: "map", header: "Embed", tooltip: "An iframe (typically a map) was found on the page", render: (l) => <YesNo value={l.has_map} /> },
-    { key: "phones", header: "Phones in text", tooltip: "Digits only, as normalised for comparison", render: (l) => (l.phones_in_text?.length ? <span className="font-mono text-xs">{l.phones_in_text.join(", ")}</span> : <span className="text-slate-400">–</span>) },
+    { key: "phones", header: "Phones in text", tooltip: "Digits only, as normalised for comparison", render: (l) => (l.phones_in_text?.length ? <span className="font-mono text-xs">{l.phones_in_text.join(", ")}</span> : <span className="text-fg-subtle">–</span>) },
     {
       key: "issues", header: "Issues", render: (l) => l.issues?.length ? (
         <div className="flex max-w-sm flex-wrap gap-1">{l.issues.map((m: string) => <Badge key={m} tone="amber">{m}</Badge>)}</div>
@@ -79,12 +79,12 @@ export default function Local() {
   ];
   const mismatchCell = (c: any, field: string, value: string | null) => (
     <span className="block max-w-xs break-words">
-      {value || <span className="text-slate-400">–</span>}
+      {value || <span className="text-fg-subtle">–</span>}
       {c.mismatches?.includes(field) && <span className="ml-1.5"><Badge tone="red" title={`Differs from the reference ${field} in your site's markup`}>mismatch</Badge></span>}
     </span>
   );
   const citationColumns: Column<any>[] = [
-    { key: "source", header: "Source", render: (c) => <div className="font-medium text-slate-900 dark:text-slate-100">{c.source}{c.url && <div className="font-normal"><Url href={c.url} label={shortUrl(c.url)} className="text-xs" /></div>}</div> },
+    { key: "source", header: "Source", render: (c) => <div className="font-medium text-fg">{c.source}{c.url && <div className="font-normal"><Url href={c.url} label={shortUrl(c.url)} className="text-xs" /></div>}</div> },
     { key: "name", header: "Name", render: (c) => mismatchCell(c, "name", c.name) },
     { key: "address", header: "Address", render: (c) => mismatchCell(c, "address", c.address) },
     { key: "phone", header: "Phone", render: (c) => mismatchCell(c, "phone", c.phone) },
@@ -119,12 +119,12 @@ export default function Local() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-3">
             {([["Name", ref.name, nap.name_variants], ["Phone", ref.phone, nap.phone_variants], ["Address", ref.address, nap.address_variants]] as [string, string | null, number][]).map(([label, value, n]) => (
-              <div key={label} className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
+              <div key={label} className="rounded-lg border border-line px-3 py-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</span>
+                  <span className="text-xs font-medium uppercase tracking-wide text-fg-muted">{label}</span>
                   {variants(n)}
                 </div>
-                <div className="mt-1 break-words text-sm font-medium text-slate-900 dark:text-slate-100">{value || <span className="font-normal text-slate-400">not in markup</span>}</div>
+                <div className="mt-1 break-words text-sm font-medium text-fg">{value || <span className="font-normal text-fg-subtle">not in markup</span>}</div>
               </div>
             ))}
           </div>
@@ -146,11 +146,11 @@ export default function Local() {
 
       <Card padded={false} title="Citations" description="Directory listings compared with the reference NAP" className="mb-3"
         actions={site ? <FileButton label="Import citations CSV" accept=".csv,.txt" loading={importCitations.isPending} onFile={(f) => importCitations.mutate(f)} /> : undefined}>
-        <div className="space-y-2 border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
-          <Details summary="CSV format"><p className="text-xs text-slate-500 dark:text-slate-400">
-            CSV with a header row and the columns <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">source</code>,{" "}
-            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">url</code>, <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">name</code>,{" "}
-            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">address</code>, <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">phone</code>.
+        <div className="space-y-2 border-b border-line px-3.5 py-2">
+          <Details summary="CSV format"><p className="text-xs text-fg-muted">
+            CSV with a header row and the columns <code className="rounded bg-surface-3 px-1">source</code>,{" "}
+            <code className="rounded bg-surface-3 px-1">url</code>, <code className="rounded bg-surface-3 px-1">name</code>,{" "}
+            <code className="rounded bg-surface-3 px-1">address</code>, <code className="rounded bg-surface-3 px-1">phone</code>.
             Only <em>source</em> is required (for example “Yelp”). Each import replaces the previous list; up to 5,000 rows.
           </p></Details>
           {importCitations.error ? <ErrorBox error={importCitations.error} /> : null}

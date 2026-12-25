@@ -40,7 +40,7 @@ export type HistoryRow = {
 };
 
 const tone = (map: Record<string, [string, string]>, k: string | null | undefined, fallback = NA) =>
-  k && map[k] ? <Badge tone={map[k][0]}>{map[k][1]}</Badge> : <span className="text-xs text-slate-400">{fallback}</span>;
+  k && map[k] ? <Badge tone={map[k][0]}>{map[k][1]}</Badge> : <span className="text-xs text-fg-subtle">{fallback}</span>;
 export const OutcomeBadge = ({ outcome }: { outcome: string | null | undefined }) => tone(OUTCOME, outcome, "Not run yet");
 const day = (iso: string | null | undefined) => (iso ? fmtDateTime(iso).split(",")[0] : NA);
 
@@ -63,16 +63,16 @@ export function DataCoverage({ siteId }: { siteId: number }) {
       {c && (
         <div className="space-y-2 text-sm">
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            <div><dt className="text-xs text-slate-500">Search Console</dt>
+            <div><dt className="text-xs text-fg-muted">Search Console</dt>
               <dd>{!c.search_console.connected ? "Not connected" : c.search_console.revoked ? <Badge tone="red">Connection revoked by Google</Badge> : <Badge tone="green">Connected</Badge>}
-                {" "}{c.search_console.property ? <code className="text-xs">{c.search_console.property}</code> : <span className="text-xs text-slate-500">no property chosen</span>}</dd>
-              <dd className="text-xs text-slate-500">{Object.keys(c.search_console.datasets).length
+                {" "}{c.search_console.property ? <code className="text-xs">{c.search_console.property}</code> : <span className="text-xs text-fg-muted">no property chosen</span>}</dd>
+              <dd className="text-xs text-fg-muted">{Object.keys(c.search_console.datasets).length
                 ? Object.entries(c.search_console.datasets).map(([d, v]: [string, any]) => `${d}: ${fmtInt(v.rows)} rows (${v.from} – ${v.to})`).join(" · ") : "No stored Search Console data"}</dd></div>
-            <div><dt className="text-xs text-slate-500">GA4</dt>
+            <div><dt className="text-xs text-fg-muted">GA4</dt>
               <dd>{c.ga4.linked ? <>{c.ga4.property_name ?? "Property"} <code className="text-xs">{c.ga4.property_id}</code></> : "No property linked"}</dd>
-              <dd className="text-xs text-slate-500">{c.ga4.linked ? `${fmtInt(c.ga4.rows)} rows${c.ga4.synced[0] ? ` (${c.ga4.synced[0]} – ${c.ga4.synced[1]})` : ""}` : ""}</dd></div>
+              <dd className="text-xs text-fg-muted">{c.ga4.linked ? `${fmtInt(c.ga4.rows)} rows${c.ga4.synced[0] ? ` (${c.ga4.synced[0]} – ${c.ga4.synced[1]})` : ""}` : ""}</dd></div>
           </dl>
-          <p className="text-xs text-slate-500">Search Console and GA4 figures for this project are filtered to: {c.scope.rule}.</p>
+          <p className="text-xs text-fg-muted">Search Console and GA4 figures for this project are filtered to: {c.scope.rule}.</p>
           {c.tags && (
             <div className="text-xs"><span className="font-medium">Tracking tags on public pages: </span>
               {Object.entries(c.tags).map(([u, t]: [string, any]) => <div key={u} className="truncate"><Url href={u} className="text-xs" />: {Array.isArray(t) ? (t.length ? t.join(", ") : "none found") : t}</div>)}</div>)}
@@ -93,7 +93,7 @@ export function ChangeHistory({ siteId, openOp }: { siteId: number; openOp: (id:
         <Select aria-label="Change history filter" className="w-56" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="">All changes</option><option value="live">Published & verified</option><option value="failed,conflict,verification_failed">Failed or not saved</option>
         </Select>
-        <span className="text-xs text-slate-500">Every change sent to WordPress, with the value before and after. Open a row for the full steps, backup and rollback.</span>
+        <span className="text-xs text-fg-muted">Every change sent to WordPress, with the value before and after. Open a row for the full steps, backup and rollback.</span>
       </div>
       {q.isLoading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
         <Card padded={false}>
@@ -103,18 +103,18 @@ export function ChangeHistory({ siteId, openOp }: { siteId: number; openOp: (id:
               { key: "w", header: "Published", render: (r) => <span className="text-xs">{r.published_at ? fmtDateTime(r.published_at) : `Started ${fmtDateTime(r.created_at)}`}</span> },
               { key: "p", header: "Page", render: (r) => <div className="max-w-[14rem]"><div className="truncate text-xs font-medium">{r.page_title || NA}</div>{r.page_url && <Url href={r.page_url} className="text-[10px]" />}</div> },
               { key: "c", header: "Change", render: (r) => <div className="text-xs">{r.kind === "rollback" ? <Badge tone="purple">Rollback of #{r.rolls_back_operation_id}</Badge> : TYPE_LABEL[r.element ?? ""] ?? r.element ?? NA}
-                {r.recommendation_id && <div className="text-[10px] text-slate-500">Recommendation #{r.recommendation_id}</div>}
-                {r.method && <div className="max-w-[12rem] truncate text-[10px] text-slate-500" title={r.method}>{r.method}</div>}</div> },
-              { key: "v", header: "Previous → new value", render: (r) => <div className="max-w-sm text-xs"><div className="truncate text-slate-500 line-through decoration-slate-300" title={r.previous_value ?? ""}>{r.previous_value || "(empty)"}</div>
+                {r.recommendation_id && <div className="text-[10px] text-fg-muted">Recommendation #{r.recommendation_id}</div>}
+                {r.method && <div className="max-w-[12rem] truncate text-[10px] text-fg-muted" title={r.method}>{r.method}</div>}</div> },
+              { key: "v", header: "Previous → new value", render: (r) => <div className="max-w-sm text-xs"><div className="truncate text-fg-muted line-through decoration-slate-300" title={r.previous_value ?? ""}>{r.previous_value || "(empty)"}</div>
                 <div className="truncate" title={r.new_value ?? ""}>{r.new_value || "(empty)"}</div></div> },
               { key: "s", header: "Verification", render: (r) => <div className="space-y-0.5"><OpStatus status={r.status} />
                 {r.public_check === "not_visible" && <div className="text-[10px] text-amber-700">Not yet visible on the public page</div>}
-                {r.error && <div className="max-w-[12rem] truncate text-[10px] text-slate-500" title={r.error}>{r.error}</div>}</div> },
-              { key: "l", header: "Live now", render: (r) => r.kind !== "publish" || !r.verified ? <span className="text-xs text-slate-400">–</span> : r.rollback ? <Badge tone="gray">Rolled back</Badge>
-                : <div>{tone(LIVE_STATE, r.live_state, "Not checked yet")}{r.live_checked_at && <div className="text-[10px] text-slate-500">checked {day(r.live_checked_at)}</div>}</div> },
+                {r.error && <div className="max-w-[12rem] truncate text-[10px] text-fg-muted" title={r.error}>{r.error}</div>}</div> },
+              { key: "l", header: "Live now", render: (r) => r.kind !== "publish" || !r.verified ? <span className="text-xs text-fg-subtle">–</span> : r.rollback ? <Badge tone="gray">Rolled back</Badge>
+                : <div>{tone(LIVE_STATE, r.live_state, "Not checked yet")}{r.live_checked_at && <div className="text-[10px] text-fg-muted">checked {day(r.live_checked_at)}</div>}</div> },
               { key: "r", header: "Rollback", render: (r) => r.rollback ? <span className="text-xs">Rolled back {r.rollback.at ? fmtDateTime(r.rollback.at) : ""}</span>
                 : r.can_rollback ? <Button size="sm" onClick={(e) => { e.stopPropagation(); openOp(r.operation_id); }}>Roll back…</Button>
-                : <span className="text-xs text-slate-400">{r.backup_snapshot_id ? `Backup #${r.backup_snapshot_id}` : "–"}</span> },
+                : <span className="text-xs text-fg-subtle">{r.backup_snapshot_id ? `Backup #${r.backup_snapshot_id}` : "–"}</span> },
             ]} />
           <div className="p-2"><Pagination page={page} perPage={50} total={q.data!.total} onPage={setPage} /></div>
         </Card>)}
@@ -130,36 +130,36 @@ export function FollowupView({ f }: { f: any }) {
   const g = f.gsc ?? {}; const ga = f.ga4 ?? {}; const idx = f.indexing ?? {}; const a = f.audit_comparison;
   return (
     <div className="space-y-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2"><OutcomeBadge outcome={f.outcome} /><span className="text-xs text-slate-500">{f.label} · run {fmtDateTime(f.created_at)}</span>
+      <div className="flex flex-wrap items-center gap-2"><OutcomeBadge outcome={f.outcome} /><span className="text-xs text-fg-muted">{f.label} · run {fmtDateTime(f.created_at)}</span>
         {f.early_run && <Badge tone="amber">Run before it was due</Badge>}{f.manual && !f.early_run && <Badge>Run manually</Badge>}{f.late && <Badge>Ran late</Badge>}</div>
       <p className="text-xs">{f.outcome_explanation}</p>
-      <div><div className="text-xs font-medium">Live value</div><div className="flex flex-wrap items-center gap-2 text-xs">{tone(LIVE_STATE, f.live?.state)}<span className="text-slate-500">{f.live?.detail}</span></div></div>
+      <div><div className="text-xs font-medium">Live value</div><div className="flex flex-wrap items-center gap-2 text-xs">{tone(LIVE_STATE, f.live?.state)}<span className="text-fg-muted">{f.live?.detail}</span></div></div>
       <div>
         <div className="text-xs font-medium">Google Search Console</div>
         {g.status === "measured" ? (
           <div className="space-y-0.5 text-xs">
             <div>Page before ({g.before_period?.join(" – ")}): {fig(g.page_before)}</div>
             <div>Page after ({g.after_period?.join(" – ")}): {fig(g.page_after)}</div>
-            <div className="text-slate-500">Whole project: {fig(g.site_before)} → {fig(g.site_after)}</div>
+            <div className="text-fg-muted">Whole project: {fig(g.site_before)} → {fig(g.site_after)}</div>
             <div>{g.assessment?.reason}{interval(g.assessment)}</div>
-            {g.query_before && <div className="text-slate-500">Target keyword: {fig(g.query_before)} → {fig(g.query_after)}</div>}
-            {g.confounders?.length > 0 && <ul className="list-disc pl-4 text-slate-500">{g.confounders.map((c: any, i: number) => <li key={i}>{c.detail}</li>)}</ul>}
-          </div>) : <p className="text-xs text-slate-500">{OUTCOME[g.status]?.[1] ?? NA}: {g.reason ?? NA}</p>}
+            {g.query_before && <div className="text-fg-muted">Target keyword: {fig(g.query_before)} → {fig(g.query_after)}</div>}
+            {g.confounders?.length > 0 && <ul className="list-disc pl-4 text-fg-muted">{g.confounders.map((c: any, i: number) => <li key={i}>{c.detail}</li>)}</ul>}
+          </div>) : <p className="text-xs text-fg-muted">{OUTCOME[g.status]?.[1] ?? NA}: {g.reason ?? NA}</p>}
       </div>
       <div>
         <div className="text-xs font-medium">GA4 ({ga.metric ?? "organic sessions"})</div>
         {ga.status === "measured" ? (
           <div className="text-xs">Page: {fmtInt(ga.page_before.sessions)} → {fmtInt(ga.page_after.sessions)} · project: {fmtInt(ga.site_before.sessions)} → {fmtInt(ga.site_after.sessions)}
-            <div>{ga.assessment?.reason}</div></div>) : <p className="text-xs text-slate-500">{OUTCOME[ga.status]?.[1] ?? NA}: {ga.reason ?? NA}</p>}
+            <div>{ga.assessment?.reason}</div></div>) : <p className="text-xs text-fg-muted">{OUTCOME[ga.status]?.[1] ?? NA}: {ga.reason ?? NA}</p>}
       </div>
       <div><div className="text-xs font-medium">Indexing (URL Inspection)</div>
-        <p className="text-xs text-slate-500">{idx.coverage_state ? `${idx.coverage_state}${idx.last_crawl_time ? ` · last crawled ${fmtDateTime(idx.last_crawl_time)}` : ""}${idx.google_canonical && idx.google_canonical !== idx.user_canonical ? ` · Google chose canonical ${idx.google_canonical}` : ""}` : idx.reason ?? NA}</p></div>
+        <p className="text-xs text-fg-muted">{idx.coverage_state ? `${idx.coverage_state}${idx.last_crawl_time ? ` · last crawled ${fmtDateTime(idx.last_crawl_time)}` : ""}${idx.google_canonical && idx.google_canonical !== idx.user_canonical ? ` · Google chose canonical ${idx.google_canonical}` : ""}` : idx.reason ?? NA}</p></div>
       <div><div className="text-xs font-medium">Page audit</div>
-        <p className="text-xs text-slate-500">{a ? `Score ${a.before_score ?? NA} → ${a.after_score ?? NA}; ${(a.resolved ?? []).length} issue(s) resolved, ${(a.introduced ?? []).length} new.` : f.audit_error ?? NA}</p></div>
+        <p className="text-xs text-fg-muted">{a ? `Score ${a.before_score ?? NA} → ${a.after_score ?? NA}; ${(a.resolved ?? []).length} issue(s) resolved, ${(a.introduced ?? []).length} new.` : f.audit_error ?? NA}</p></div>
       <div><div className="text-xs font-medium">AI report</div>
-        {f.report?.available ? <><AiText text={f.report.text} className="text-xs" /><p className="text-[10px] text-slate-400">Written by {f.report.provider} from the figures above only.</p></>
-          : <p className="text-xs text-slate-500">{f.report?.reason ?? NA}</p>}</div>
-      {f.notes?.length > 0 && <ul className="list-disc pl-4 text-xs text-slate-500">{f.notes.map((n: string) => <li key={n}>{n}</li>)}</ul>}
+        {f.report?.available ? <><AiText text={f.report.text} className="text-xs" /><p className="text-[10px] text-fg-subtle">Written by {f.report.provider} from the figures above only.</p></>
+          : <p className="text-xs text-fg-muted">{f.report?.reason ?? NA}</p>}</div>
+      {f.notes?.length > 0 && <ul className="list-disc pl-4 text-xs text-fg-muted">{f.notes.map((n: string) => <li key={n}>{n}</li>)}</ul>}
     </div>
   );
 }
@@ -169,8 +169,8 @@ function Followups({ opId }: { opId: number }) {
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} />;
   const items = q.data!.followups as any[];
-  if (!items.length) return <p className="text-xs text-slate-500">No follow-up has run yet.</p>;
-  return <div className="space-y-4">{items.map((f) => <div key={f.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"><FollowupView f={f} /></div>)}</div>;
+  if (!items.length) return <p className="text-xs text-fg-muted">No follow-up has run yet.</p>;
+  return <div className="space-y-4">{items.map((f) => <div key={f.id} className="rounded-lg border border-line p-3"><FollowupView f={f} /></div>)}</div>;
 }
 
 /* ------------------------------------------------------------------ monitoring */
@@ -195,19 +195,19 @@ function MonitorCard({ r, siteId, openOp }: { r: HistoryRow; siteId: number; ope
         {stopped ? <Badge tone="gray">Rolled back</Badge> : tone(LIVE_STATE, r.live_state, "Live value not checked yet")}
         <Button size="sm" onClick={() => openOp(r.operation_id)}>Change details</Button></div>}>
       <div className="space-y-3">
-        <div className="max-w-2xl text-xs"><span className="text-slate-500 line-through decoration-slate-300">{r.previous_value || "(empty)"}</span> → <span>{r.new_value || "(empty)"}</span></div>
+        <div className="max-w-2xl text-xs"><span className="text-fg-muted line-through decoration-slate-300">{r.previous_value || "(empty)"}</span> → <span>{r.new_value || "(empty)"}</span></div>
         <div className="grid gap-2 sm:grid-cols-3">
           {cps.map((c) => (
-            <div key={c.key} className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800">
+            <div key={c.key} className="rounded-lg border border-line p-2 text-xs">
               <div className="flex items-center justify-between gap-1"><span className="font-medium">{c.label}</span>{tone(CHECKPOINT_STATE, c.state)}</div>
-              <div className="mt-1 text-slate-500">{c.state === "done" ? `Ran ${day(c.ran_at)}` : c.state === "stopped" ? c.stopped_reason : `Due ${day(c.due_at)}`} · {c.window_days}-day windows</div>
+              <div className="mt-1 text-fg-muted">{c.state === "done" ? `Ran ${day(c.ran_at)}` : c.state === "stopped" ? c.stopped_reason : `Due ${day(c.due_at)}`} · {c.window_days}-day windows</div>
               {c.state === "done" && <div className="mt-1"><OutcomeBadge outcome={c.outcome} /></div>}
               {c.state !== "stopped" && (
                 <Button size="sm" className="mt-2" icon={<Play className="h-3 w-3" />} loading={run.isPending && run.variables === c.key} disabled={!!job}
                   onClick={() => run.mutate(c.key)}>{c.state === "done" ? "Run again" : c.state === "due" ? "Run now" : "Run early"}</Button>)}
             </div>))}
         </div>
-        {next && next.state === "scheduled" && <p className="text-xs text-slate-500">Runs automatically on {day(next.due_at)} while the platform is running. Running a checkpoint early labels its result as an early run.</p>}
+        {next && next.state === "scheduled" && <p className="text-xs text-fg-muted">Runs automatically on {day(next.due_at)} while the platform is running. Running a checkpoint early labels its result as an early run.</p>}
         <JobLine jobId={job} onDone={() => { setJob(null); qc.invalidateQueries({ queryKey: ["wp-performance", siteId] }); qc.invalidateQueries({ queryKey: ["wp-followups", r.operation_id] }); qc.invalidateQueries({ queryKey: ["wp-history"] }); toast("Follow-up finished"); }} />
         <JobLine jobId={analyzeJob} onDone={() => { setAnalyzeJob(null); qc.invalidateQueries({ queryKey: ["wp-recs"] }); toast("New recommendations are waiting for review on the AI recommendations tab"); }} />
         {run.error && <ErrorBox error={run.error} />}{analyze.error && <ErrorBox error={analyze.error} />}
@@ -238,7 +238,7 @@ export function SeoMonitoring({ siteId, openOp }: { siteId: number; openOp: (id:
           { label: "Follow-ups due", value: fmtInt(d.counts.due ?? 0), tone: d.counts.due ? "warn" : undefined },
           { label: "Scheduled", value: fmtInt(d.counts.scheduled ?? 0) }, { label: "Completed", value: fmtInt(d.counts.done ?? 0) },
         ]} />
-        <p className="text-xs text-slate-500">Checkpoints: {d.checkpoints.map((c: any) => `${c.label} (runs on day ${c.runs_on_day}, ${c.window_days} days before vs after)`).join(" · ")}.</p>
+        <p className="text-xs text-fg-muted">Checkpoints: {d.checkpoints.map((c: any) => `${c.label} (runs on day ${c.runs_on_day}, ${c.window_days} days before vs after)`).join(" · ")}.</p>
         {d.items.length === 0
           ? <EmptyState title="Nothing to monitor yet" description="Monitoring starts automatically when a published change is verified on WordPress." />
           : d.items.map((r: HistoryRow) => <MonitorCard key={r.operation_id} r={r} siteId={siteId} openOp={openOp} />)}

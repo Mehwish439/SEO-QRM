@@ -29,7 +29,7 @@ export interface Ga4Metrics {
 /** "Source: Google Analytics 4 · property … · 2026-11-08 to 2026-12-05 · synced …" shown on every GA4 report. */
 export function Ga4Source({ r }: { r: { source?: string; property_id?: string | null; property_name?: string | null; start: string; end: string; last_sync_at?: string | null } }) {
   return (
-    <p className="text-xs text-slate-500 dark:text-slate-400">
+    <p className="text-xs text-fg-muted">
       Source: {r.source ?? "Google Analytics 4"}{r.property_id ? ` · property ${r.property_name ? `${r.property_name} (${r.property_id})` : r.property_id}` : ""}
       {" · "}{fmtDate(r.start)} to {fmtDate(r.end)}{r.last_sync_at ? ` · last synced ${fmtDateTime(r.last_sync_at)}` : ""}
     </p>
@@ -64,14 +64,14 @@ export function Ga4Card() {
       {status.isLoading ? <Spinner /> : status.error ? <ErrorBox error={status.error} onRetry={() => status.refetch()} /> : !st.enabled ? (
         <Notice>Google Analytics 4 is turned off on this server (GOOGLE_ANALYTICS_ENABLED=false).</Notice>
       ) : !st.client_configured ? (
-        <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+        <div className="space-y-2 text-sm text-fg-muted">
           <p>No Google OAuth client is configured. GA4 uses the same client as Search Console: an administrator adds it in the Google Search Console card above
             (or sets GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server).</p>
           <SetupSteps redirect={st.redirect_uri} />
         </div>
       ) : (
         <div className="space-y-3">
-          <p className="text-sm text-slate-600 dark:text-slate-300">{st.why}</p>
+          <p className="text-sm text-fg-muted">{st.why}</p>
           {st.state === "revoked" && <Notice tone="warn">Google no longer accepts this connection (access was removed or the authorisation expired). Connect again.</Notice>}
           {st.state === "scope_missing" && <Notice tone="warn">The Analytics permission was not granted. Connect again and allow read-only Analytics access.</Notice>}
           <div className="flex flex-wrap items-center gap-2">
@@ -80,7 +80,7 @@ export function Ga4Card() {
             <Button variant="ghost" icon={<RefreshCw className="h-4 w-4" />} loading={status.isFetching} onClick={() => status.refetch()}>Check connection</Button>
             {connected && <Button variant="danger" loading={disconnect.isPending} onClick={() => confirm("Disconnect Google Analytics? Imported data stays; Search Console is not affected.") && disconnect.mutate()}>Disconnect</Button>}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fg-muted">
             Google opens in a new tab and asks only for read-only Analytics access ({st.scope.replace("https://www.googleapis.com/auth/", "")}). Permissions you already gave,
             such as Search Console, are kept. {st.connected_at ? `Connected ${fmtDateTime(new Date(st.connected_at * 1000).toISOString())}.` : ""}
             {st.client_source === "environment" ? " OAuth client: from the server environment." : ""}
@@ -99,7 +99,7 @@ function SetupSteps({ redirect }: { redirect: string }) {
   const ext = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline dark:text-brand-300">{text}</a>;
   return (
     <Details summary="Google Cloud setup" className="text-xs">
-      <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-400">
+      <ol className="list-decimal space-y-1 pl-5 text-xs text-fg-muted">
         <li>In the Google Cloud project of your OAuth client, enable the {ext("https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com", "Google Analytics Data API")} and
           the {ext("https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com", "Google Analytics Admin API")} (the Admin API lists your properties; without it, enter the property ID by hand).</li>
         <li>OAuth consent screen → Data access: add the scope <code>…/auth/analytics.readonly</code>. While the app is in “Testing”, add each Google account under Test users.</li>
@@ -138,8 +138,8 @@ function PropertyPanel({ site }: { site: Site }) {
   if (info.error) return <ErrorBox error={info.error} onRetry={() => info.refetch()} />;
   const options = link && !list.some((p) => p.property_id === link.property_id) ? [{ property_id: link.property_id, display_name: link.property_name || link.property_id, account_name: link.account_name }, ...list] : list;
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-      <div className="text-sm font-medium text-slate-900 dark:text-slate-100">Property for {site.name}</div>
+    <div className="space-y-3 rounded-lg border border-line p-3">
+      <div className="text-sm font-medium text-fg">Property for {site.name}</div>
       {props.error && <Notice tone="warn">Could not list your GA4 properties: {props.error instanceof Error ? props.error.message : "error"} Enter the property ID by hand instead.</Notice>}
       <div className="grid gap-3 md:grid-cols-12 md:items-end">
         <Field label="Select GA4 property" className="md:col-span-7" hint={props.isLoading ? "Loading your properties…" : !list.length && !props.error ? "This Google account cannot see any GA4 property." : undefined}>
@@ -161,10 +161,10 @@ function PropertyPanel({ site }: { site: Site }) {
       {select.error && <ErrorBox error={select.error} />}
       {link ? (
         <div className="space-y-2 text-sm">
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700 dark:text-slate-300">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-fg">
             <span>Property: <b>{link.property_name || "—"}</b> <code className="text-xs">{link.property_id}</code></span>
-            {link.time_zone && <span className="text-xs text-slate-500">Time zone {link.time_zone}</span>}
-            <span className="text-xs text-slate-500">Last sync: {link.last_sync_at ? fmtDateTime(link.last_sync_at) : "never"}
+            {link.time_zone && <span className="text-xs text-fg-muted">Time zone {link.time_zone}</span>}
+            <span className="text-xs text-fg-muted">Last sync: {link.last_sync_at ? fmtDateTime(link.last_sync_at) : "never"}
               {link.synced_start ? ` · data ${fmtDate(link.synced_start)} to ${fmtDate(link.synced_end)}` : ""}</span>
             <Badge tone={SYNC_TONE[link.last_sync_status] ?? "gray"}>{SYNC_TEXT[link.last_sync_status] ?? link.last_sync_status}</Badge>
           </div>
@@ -178,13 +178,13 @@ function PropertyPanel({ site }: { site: Site }) {
             <Button loading={syncing} onClick={() => sync.mutate({ days: 90 })} title="Re-import the last 90 days">Re-import 90 days</Button>
             <Button variant="ghost" loading={remove.isPending} onClick={() => confirm("Remove this property from the site? Its imported GA4 data for this site is deleted.") && remove.mutate()}>Remove property</Button>
           </div>
-          {syncing && <p className="text-xs text-slate-500">{job?.message ?? "Importing from Google Analytics…"}</p>}
+          {syncing && <p className="text-xs text-fg-muted">{job?.message ?? "Importing from Google Analytics…"}</p>}
           {test.data && <Notice tone="success">{test.data.message}</Notice>}
           {(test.error || sync.error || remove.error) && <ErrorBox error={test.error ?? sync.error ?? remove.error} />}
           {syncDone?.status === "completed" && <Notice tone="success">Imported {syncDone.result.start} to {syncDone.result.end}. See it on the <Link to="/" className="font-medium underline">Dashboard</Link>.</Notice>}
           {syncDone?.status === "failed" && <ErrorBox error={(syncDone.error ?? "The sync failed.").replace(/^Ga4Error: /, "")} />}
         </div>
-      ) : <p className="text-xs text-slate-500">No property chosen yet. Choosing one runs a test request with your Google access first.</p>}
+      ) : <p className="text-xs text-fg-muted">No property chosen yet. Choosing one runs a test request with your Google access first.</p>}
     </div>
   );
 }
@@ -203,10 +203,10 @@ export function ImportedMetrics({ reports }: { reports?: Record<string, ReportSt
       <ul className="mt-1 space-y-1">
         {list.map((r) => (
           <li key={r.label} className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-medium text-slate-800 dark:text-slate-200">{r.label}</span>
+            <span className="font-medium text-fg">{r.label}</span>
             <Badge tone={REPORT_TONE[r.status] ?? "gray"}>{r.status_text}</Badge>
-            {r.loaded.length > 0 && r.status !== "no_data" && <span className="text-slate-600 dark:text-slate-400">{r.loaded.join(", ")}</span>}
-            {r.not_supported.length > 0 && <span className="text-slate-500">· not supported here: {r.not_supported.join(", ")}</span>}
+            {r.loaded.length > 0 && r.status !== "no_data" && <span className="text-fg-muted">{r.loaded.join(", ")}</span>}
+            {r.not_supported.length > 0 && <span className="text-fg-muted">· not supported here: {r.not_supported.join(", ")}</span>}
           </li>
         ))}
       </ul>
@@ -266,11 +266,11 @@ function Ga4Body({ r, origin }: { r: any; origin: string }) {
       <ImportedMetrics reports={r.metric_status} />
       <div className="grid gap-3 xl:grid-cols-2">
         <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Sessions per day</h3>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">Sessions per day</h3>
           {r.trend.length ? (
             <ResponsiveContainer width="100%" height={200}>
               <LineChart data={r.trend} margin={{ top: 8, right: 12, bottom: 4, left: -16 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" vertical={false} />
                 <XAxis dataKey="date" tick={axisTick} tickFormatter={(v) => String(v).slice(5)} minTickGap={24} />
                 <YAxis tick={axisTick} allowDecimals={false} />
                 <ChartTooltip contentStyle={tooltipStyle} />
@@ -279,20 +279,20 @@ function Ga4Body({ r, origin }: { r: any; origin: string }) {
                 <Line type="monotone" dataKey="organic_sessions" name="Organic search sessions" stroke={chartColors[1]} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
-          ) : <p className="py-8 text-center text-xs text-slate-500">No daily data in this range.</p>}
+          ) : <p className="py-8 text-center text-xs text-fg-muted">No daily data in this range.</p>}
         </div>
         <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Acquisition by channel</h3>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">Acquisition by channel</h3>
           <MetricTable rows={r.channels} nameLabel="Channel" />
         </div>
       </div>
       <div>
-        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Top landing pages (all channels)</h3>
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">Top landing pages (all channels)</h3>
         <MetricTable rows={r.landing_pages.slice(0, 15)} nameLabel="Landing page" origin={origin} />
       </div>
       <div className="grid gap-3 xl:grid-cols-2">
-        <div><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Devices</h3><MetricTable rows={r.devices} nameLabel="Device" /></div>
-        <div><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Countries</h3><MetricTable rows={r.countries.slice(0, 10)} nameLabel="Country" /></div>
+        <div><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">Devices</h3><MetricTable rows={r.devices} nameLabel="Device" /></div>
+        <div><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">Countries</h3><MetricTable rows={r.countries.slice(0, 10)} nameLabel="Country" /></div>
       </div>
     </div>
   );
@@ -320,7 +320,7 @@ export function Ga4PageBlock({ ga, gsc }: { ga: any; gsc?: any }) {
   if (!ga.available) {
     return (
       <Card title="Visitor behaviour (Google Analytics 4)">
-        <p className="text-sm text-slate-600 dark:text-slate-300">{ga.reason}</p>
+        <p className="text-sm text-fg-muted">{ga.reason}</p>
         <Link to="/settings" className="mt-1 inline-block text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">Settings → Integrations → Google Analytics 4</Link>
       </Card>
     );
@@ -343,7 +343,7 @@ export function Ga4PageBlock({ ga, gsc }: { ga: any; gsc?: any }) {
             tone: delta === null ? undefined : delta >= 0 ? "good" : "warn" },
         ]} />
         {gsc?.available && gsc.page_totals && (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-fg-muted">
             Search Console for comparison: {fmtInt(gsc.page_totals.clicks)} clicks and {fmtInt(gsc.page_totals.impressions)} impressions ({fmtDate(gsc.start)} to {fmtDate(gsc.end)}).
             Clicks and GA4 sessions are counted differently and are never identical.
           </p>

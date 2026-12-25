@@ -70,12 +70,13 @@ def test_queries_come_from_services_and_target_locations():
                                 {"places": ["irvine", "orange county"], "country": "us", "country_name": "United States",
                                  "country_source": "the verified address in the Business Profile"}, True)
     qs = [q["query"] for q in comp.build_queries(inp)]
-    assert qs[:2] == ["acupuncture in irvine", "massage therapy in irvine"]
-    assert "acupuncture irvine united states" in qs and "acupuncture providers in orange county" in qs and "wellness clinic near irvine" in qs
+    # natural searches a customer types: "[service] [City]", service areas, categories; no fixed "company" word is added
+    assert qs[:2] == ["acupuncture irvine", "massage therapy irvine"]
+    assert "acupuncture orange county" in qs and "wellness clinic irvine" in qs and not any("company" in q for q in qs)
     assert not any("organization" in q for q in qs)  # a generic schema type is not a category
     # country-level market (saved by the owner): no city is invented
     nat = _inputs(["Bookkeeping"], places=(), source="the project's saved market")
-    assert nat["ready"] and [q["query"] for q in comp.build_queries(nat)] == ["bookkeeping in united states"]
+    assert nat["ready"] and [q["query"] for q in comp.build_queries(nat)] == ["bookkeeping united states"]
     other = _inputs(["Bakery"], places=("leeds",), country="gb")
     assert all("leeds" in q["query"] for q in comp.build_queries(other))
 
@@ -108,7 +109,7 @@ def test_verification_classification_and_rejections():
     assert by["rivalclinic.com"]["type"] == "Direct" and by["rivalclinic.com"]["services_in_common"] == ["Acupuncture", "Massage therapy", "Cupping"]
     assert by["spa-irvine.com"]["type"] == "Indirect" and by["spa-irvine.com"]["services_in_common"] == ["Massage therapy"]
     ev = by["rivalclinic.com"]["evidence"]
-    assert ev["location"] == {"match": "local", "place": "irvine", "value": "Irvine, CA", "source": "address on its website"}
+    assert ev["location"] == {"match": "local", "place": "irvine", "value": "Irvine, CA", "source": "address on its website", "level": "has_location"}
     assert ev["services"][0]["where"][0]["field"] == "title" and ev["business"] and ev["discovery_version"] == 2
     assert ev["score"]["score"] >= comp.MIN_SCORE and "Not assessed" in ev["score"]["audience"] and "audience" not in ev["score"]["max"]
     assert "relevance" in by["rivalclinic.com"]["why"] and by["rivalclinic.com"]["visibility"]["source"].endswith("Not traffic.")
@@ -138,8 +139,12 @@ def test_directories_and_list_pages_only_help_find_names():
 def test_missing_profile_information_is_reported_not_invented():
     none = comp.discovery_inputs({"services": []}, {"places": [], "country": "us", "country_name": "United States",
                                                     "country_source": "the pages' language attribute (<html lang=\"en-us\">)"}, has_profile=False)
-    assert not none["ready"] and len(none["missing"]) == 3 and none["services"] == [] and none["places"] == []
-    assert "html lang" in none["missing"][2]
+    # no Business Profile: the profile path is optional and simply skipped; it never becomes a requirement
+    assert not none["ready"] and none["missing"] == [] and "optional" in none["skipped"]
+    empty = comp.discovery_inputs({"services": []}, {"places": [], "country": "us", "country_name": "United States",
+                                                     "country_source": "the pages' language attribute (<html lang=\"en-us\">)"}, has_profile=True)
+    assert not empty["ready"] and len(empty["missing"]) == 2 and empty["services"] == [] and empty["places"] == []
+    assert "html lang" in empty["missing"][1]
     no_place = comp.discovery_inputs({"services": ["Acupuncture"]}, {"places": [], "country": "us", "country_name": "United States",
                                                                      "country_source": "the domain's country code (.us)"}, True)
     assert not no_place["ready"] and no_place["missing"][0].startswith("Verified target location") and "not verified" in no_place["missing"][0]
@@ -198,7 +203,9 @@ def test_refresh_job_without_profile_reports_missing_and_retires_old_candidates(
     job = wait_for_job(client, h, r.json()["job_id"])
     assert job["status"] == "completed", job
     cd = job["result"]["competitor_discovery"]
-    assert cd["status"] == "needs_profile" and cd["queries"] == [] and cd["searches_run"] == 0 and cd["missing"][0].startswith("Business Profile")
+    assert cd["status"] == "needs_input" and cd["queries"] == [] and cd["searches_run"] == 0
+    assert cd["missing"] and not any("Business Profile" in m for m in cd["missing"])  # only website services / the saved market
+    assert any(m.startswith("Saved target market") for m in cd["missing"])
     assert job["result"]["competitors"] == [] and job["result"]["saved_competitors"]["no_longer_active"] == 1
     cs = client.get(f"/api/sites/{site['id']}/competitors", headers=h).json()
     assert cs["competitors"] == [] and cs["inactive_competitors"][0]["domain"] == "helloworld.org"
@@ -235,7 +242,8 @@ def test_refresh_job_searches_verified_services_in_the_profile_location(client, 
     assert job["status"] == "completed", job
     cd = job["result"]["competitor_discovery"]
     assert cd["status"] == "ran" and cd["inputs"]["services"] == ["Acupuncture"] and cd["inputs"]["ignored_placeholders"] == ["Hello world!"]
-    assert [q for q, _c in searched] == ["acupuncture in irvine", "acupuncture irvine united states", "acupuncture company irvine"] and {c for _q, c in searched} == {"us"}
+    assert [q for q, _c in searched] == ["acupuncture irvine"] and {c for _q, c in searched} == {"us"}  # no "company" template
+    assert cd["inputs"]["business_model"]["model"] == "unknown" and cd["inputs"]["notes"]  # not determined: reported, not guessed
     assert [c["domain"] for c in job["result"]["competitors"]] == ["rivalclinic.com"] and job["result"]["saved_competitors"]["saved"] == 1
     saved = client.get(f"/api/sites/{site['id']}/competitors", headers=h).json()["competitors"]
     assert saved[0]["status"] == "active" and saved[0]["market"] == "Irvine (United States)" and saved[0]["evidence"]["location"]["match"] == "local"

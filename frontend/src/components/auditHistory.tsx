@@ -18,10 +18,10 @@ interface TrendPoint { id: number; date: string; score: number | null; pages: nu
 
 function Tile({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-      <div className="text-xs text-slate-500 dark:text-slate-400">{label}</div>
-      <div className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hint}</div>}
+    <div className="rounded-lg border border-line p-3">
+      <div className="text-xs text-fg-muted">{label}</div>
+      <div className="mt-0.5 text-xl font-semibold tabular-nums text-fg">{value}</div>
+      {hint && <div className="mt-0.5 text-xs text-fg-muted">{hint}</div>}
     </div>
   );
 }
@@ -71,20 +71,20 @@ export function AuditHistory({ siteId, crawlId, base }: { siteId: number; crawlI
   const changedRules: any[] = (rules.data?.issues ?? []).filter((r: any) => r.change !== 0);
   const ruleCols: Column<any>[] = [
     { key: "sev", header: "Severity", render: (r) => <SeverityBadge severity={r.severity} /> },
-    { key: "title", header: "Issue", render: (r) => <span className="font-medium text-slate-900 dark:text-slate-100">{r.title}</span> },
+    { key: "title", header: "Issue", render: (r) => <span className="font-medium text-fg">{r.title}</span> },
     { key: "prev", header: "Before", align: "right", render: (r) => fmtInt(r.previous) },
     { key: "cur", header: "After", align: "right", render: (r) => fmtInt(r.current) },
-    { key: "chg", header: "Change", align: "right", render: (r) => <span className={scopeDiff?.changed ? "text-slate-500" : r.change < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}>{r.change > 0 ? "+" : ""}{fmtInt(r.change)}</span> },
+    { key: "chg", header: "Change", align: "right", render: (r) => <span className={scopeDiff?.changed ? "text-fg-muted" : r.change < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}>{r.change > 0 ? "+" : ""}{fmtInt(r.change)}</span> },
   ];
 
   return (
     <div className="space-y-3">
       <Card title="Score over time" description={`${points.length} completed audits${hasV1 && hasV2 ? " · Site Health v2 and legacy v1 are different formulas, shown as separate lines" : ""}`}
-        actions={corrections.length > 0 ? <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><ScopeCorrectedBadge />
+        actions={corrections.length > 0 ? <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted"><ScopeCorrectedBadge />
           {corrections.map((p) => `#${p.id}`).join(", ")}: score moves at these audits come from the crawl scope, not SEO work</span> : undefined}>
         <ResponsiveContainer width="100%" height={220}>
           <LineChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: -12 }}>
-            <CartesianGrid stroke="#94a3b833" vertical={false} />
+            <CartesianGrid stroke="rgb(var(--chart-grid))" vertical={false} />
             <XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={false} />
             <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={axisTick} tickLine={false} axisLine={false} />
             <ChartTooltip contentStyle={tooltipStyle} formatter={(v: any, n: any) => [v === null || v === undefined ? "Not available" : fmtNum(v, 1), n]} labelFormatter={(l, p: any) => `${l} · audit #${p?.[0]?.payload?.id ?? ""}${p?.[0]?.payload?.scope ? " · Scope corrected" : ""}`} />
@@ -95,14 +95,14 @@ export function AuditHistory({ siteId, crawlId, base }: { siteId: number; crawlI
       </Card>
 
       <Card title="Compare two audits" padded={false}
-        actions={<div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        actions={<div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
           <Select value={base_ ?? ""} onChange={(e) => setBaseline(Number(e.target.value))} className="!w-auto" aria-label="Earlier audit">{points.map(option)}</Select>
           <span>→</span>
           <Select value={cur ?? ""} onChange={(e) => setLatest(Number(e.target.value))} className="!w-auto" aria-label="Later audit">{points.map(option)}</Select>
         </div>}>
-        {!ready ? <p className="p-4 text-sm text-slate-500">Choose two different audits.</p>
+        {!ready ? <p className="p-4 text-sm text-fg-muted">Choose two different audits.</p>
           : diff.isLoading || rules.isLoading ? <Spinner /> : diff.error || rules.error ? <div className="p-4"><ErrorBox error={diff.error || rules.error} /></div>
-            : !diff.data.available ? <p className="p-4 text-sm text-slate-500">{diff.data.reason}</p> : (
+            : !diff.data.available ? <p className="p-4 text-sm text-fg-muted">{diff.data.reason}</p> : (
               <div className="space-y-3 p-4">
                 <ScopeChangeNotice change={scopeDiff}>
                   {scopeDiff?.pages_removed_outside_latest_scope != null && (
@@ -122,29 +122,29 @@ export function AuditHistory({ siteId, crawlId, base }: { siteId: number; crawlI
                   <Tile label="Gone with the page" value={fmtInt(diff.data.issues.page_removed.count)} hint="URL no longer crawled" />
                 </div>
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Issues by area (findings before → after){scopeDiff?.changed ? " · different scope: not colour-coded as better or worse" : ""}</h3>
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">Issues by area (findings before → after){scopeDiff?.changed ? " · different scope: not colour-coded as better or worse" : ""}</h3>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {byArea.map((a) => (
-                      <div key={a.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
-                        <span className="text-slate-500">{AREA_ICON[a.id]}</span><span className="min-w-0 flex-1 truncate">{a.label}</span>
-                        <span className="tabular-nums text-slate-500">{fmtInt(a.before)} → {fmtInt(a.after)}</span>
-                        <span className={`w-10 text-right tabular-nums font-medium ${scopeDiff?.changed ? "text-slate-500" : a.change < 0 ? "text-emerald-700 dark:text-emerald-400" : a.change > 0 ? "text-red-700 dark:text-red-400" : "text-slate-400"}`}>{a.change > 0 ? "+" : ""}{fmtInt(a.change)}</span>
+                      <div key={a.id} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+                        <span className="text-fg-muted">{AREA_ICON[a.id]}</span><span className="min-w-0 flex-1 truncate">{a.label}</span>
+                        <span className="tabular-nums text-fg-muted">{fmtInt(a.before)} → {fmtInt(a.after)}</span>
+                        <span className={`w-10 text-right tabular-nums font-medium ${scopeDiff?.changed ? "text-fg-muted" : a.change < 0 ? "text-emerald-700 dark:text-emerald-400" : a.change > 0 ? "text-red-700 dark:text-red-400" : "text-fg-subtle"}`}>{a.change > 0 ? "+" : ""}{fmtInt(a.change)}</span>
                       </div>
                     ))}
                   </div>
                 </div>
                 {(["new", "fixed"] as const).map((k) => diff.data.issues[k].count > 0 && (
-                  <details key={k} className="rounded-lg border border-slate-200 dark:border-slate-800">
+                  <details key={k} className="rounded-lg border border-line">
                     <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{k === "new" ? "New issues" : "Resolved issues"} ({fmtInt(diff.data.issues[k].count)})
-                      <span className="ml-2 inline-flex gap-2 text-xs font-normal text-slate-500">{SEVERITIES.map((s) => diff.data.issues[k].by_severity[s] ? <span key={s} style={{ color: SEVERITY_COLOR[s] }}>{diff.data.issues[k].by_severity[s]} {s}</span> : null)}</span></summary>
-                    <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100 text-sm dark:divide-slate-800 dark:border-slate-800">
+                      <span className="ml-2 inline-flex gap-2 text-xs font-normal text-fg-muted">{SEVERITIES.map((s) => diff.data.issues[k].by_severity[s] ? <span key={s} style={{ color: SEVERITY_COLOR[s] }}>{diff.data.issues[k].by_severity[s]} {s}</span> : null)}</span></summary>
+                    <ul className="max-h-72 divide-y divide-line overflow-y-auto border-t border-line text-sm">
                       {diff.data.issues[k].items.map((it: any, i: number) => (
                         <li key={i} className="flex flex-wrap items-center gap-2 px-3 py-1.5"><SeverityBadge severity={it.severity} /><span className="font-medium">{it.title}</span><Url href={it.url} label={shortUrl(it.url, base)} className="text-xs" /></li>
                       ))}
                     </ul>
                   </details>
                 ))}
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800">
+                <div className="rounded-lg border border-line">
                   <div className="px-3 py-2 text-sm font-medium">Change per issue type</div>
                   <DataTable columns={ruleCols} rows={changedRules} rowKey={(r) => r.id} dense onRowClick={(r) => navigate(`/audit/issues/${r.id}`)}
                     empty={<EmptyState title="No change in issues" description="Every rule affects the same number of URLs in both audits." />} />

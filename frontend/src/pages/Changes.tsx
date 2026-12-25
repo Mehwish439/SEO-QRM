@@ -5,10 +5,10 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip as
 import { Badge, Button, Card, type Column, DataTable, EmptyState, ErrorBox, ExportMenu, Input, Notice, PageHeader, SeverityBadge, Spinner, Stat, Tabs, Url } from "../components/ui";
 import { api } from "../lib/api";
 import { ScopeChangeNotice } from "../components/crawlScope";
+import { axisTick, tooltipProps, TrendChart } from "../components/charts";
 import { useSite } from "../lib/context";
 import { fmtDate, titleCase } from "../lib/format";
 
-const tip = { background: "#0f172a", border: "none", borderRadius: 8, color: "#f1f5f9", fontSize: 12 };
 const DIR_TONE: Record<string, string> = { improved: "green", declined: "red", unchanged: "gray", unknown: "gray", formula_changed: "amber", scope_changed: "amber" };
 const DIR_LABEL: Record<string, string> = { formula_changed: "formula changed", scope_changed: "scope corrected" };
 type Win = "7" | "14" | "30";
@@ -20,13 +20,25 @@ function Trend({ siteId }: { siteId: number }) {
   const pts = (q.data?.points ?? []).map((p: any) => ({ ...p, label: fmtDate(p.date), ...p.issues_by_severity }));
   if (!pts.length) return null;
   return (
-    <Card title="SEO score and issues over time" description="One point per completed audit.">
-      <div className="h-64"><ResponsiveContainer><LineChart data={pts}><CartesianGrid strokeDasharray="3 3" opacity={0.2} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94a3b8" }} />
-        <YAxis yAxisId="l" domain={[0, 100]} tick={{ fontSize: 11, fill: "#94a3b8" }} /><YAxis yAxisId="r" orientation="right" tick={{ fontSize: 11, fill: "#94a3b8" }} />
-        <ChartTooltip contentStyle={tip} /><Legend />
-        <Line yAxisId="l" dataKey="score" name="Score" stroke="#4f46e5" strokeWidth={2} />
-        <Line yAxisId="r" dataKey="critical" name="Critical" stroke="#dc2626" dot={false} /><Line yAxisId="r" dataKey="high" name="High" stroke="#ea580c" dot={false} />
-        <Line yAxisId="r" dataKey="medium" name="Medium" stroke="#ca8a04" dot={false} /></LineChart></ResponsiveContainer></div>
+    <Card title="SEO score and issues over time" description="One point per completed audit. Score and issue counts use separate scales, so they are drawn side by side.">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div>
+          <div className="mb-1 text-xs font-medium text-fg-muted">Score (0–100)</div>
+          <TrendChart data={pts} dataKey="score" name="Score" area={false} domain={[0, 100]} height={220} format={(v) => v.toFixed(1)} />
+        </div>
+        <div>
+          <div className="mb-1 text-xs font-medium text-fg-muted">Open issues by severity</div>
+          <div className="h-[220px]" role="img" aria-label="Critical, high and medium issues over time"><ResponsiveContainer><LineChart data={pts} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} minTickGap={28} />
+            <YAxis tick={axisTick} tickLine={false} axisLine={false} width={40} allowDecimals={false} />
+            <ChartTooltip {...tooltipProps} /><Legend iconType="plainline" iconSize={14} wrapperStyle={{ fontSize: 11, paddingTop: 4 }} />
+            <Line dataKey="critical" name="Critical" stroke="#dc2626" strokeWidth={2} dot={pts.length < 20 ? { r: 3 } : false} isAnimationActive={false} />
+            <Line dataKey="high" name="High" stroke="#ea580c" strokeWidth={2} dot={pts.length < 20 ? { r: 3 } : false} isAnimationActive={false} />
+            <Line dataKey="medium" name="Medium" stroke="#ca8a04" strokeWidth={2} strokeDasharray="4 3" dot={pts.length < 20 ? { r: 3 } : false} isAnimationActive={false} />
+          </LineChart></ResponsiveContainer></div>
+        </div>
+      </div>
     </Card>
   );
 }
@@ -39,9 +51,9 @@ function UrlHistory({ siteId }: { siteId: number }) {
       <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); setGo(url.trim()); }}><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/page" /><Button type="submit" variant="primary">Show history</Button></form>
       {q.isLoading && <Spinner />}{q.error && <ErrorBox error={q.error} />}
       {q.data && <ol className="space-y-2">{q.data.history.map((h: any) => (
-        <li key={h.crawl_id} className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+        <li key={h.crawl_id} className="rounded-lg border border-line p-3 text-sm">
           <div className="flex items-center justify-between"><span className="font-medium">{fmtDate(h.date)} · audit #{h.crawl_id}</span>{h.present ? <Badge tone="gray">score {h.score ?? "–"}</Badge> : <Badge tone="red">not found</Badge>}</div>
-          {h.present && <div className="mt-1 text-xs text-slate-600 dark:text-slate-300"><div>Title: {h.title ?? "—"}</div><div>H1: {h.h1 ?? "—"} · {h.word_count} words · issues: {h.issues.length ? h.issues.join(", ") : "none"}</div></div>}
+          {h.present && <div className="mt-1 text-xs text-fg-muted"><div>Title: {h.title ?? "—"}</div><div>H1: {h.h1 ?? "—"} · {h.word_count} words · issues: {h.issues.length ? h.issues.join(", ") : "none"}</div></div>}
           {h.changes.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{h.changes.map((c: string) => <Badge key={c} tone="amber">{c}</Badge>)}</div>}
         </li>))}</ol>}
     </Card>
@@ -93,7 +105,7 @@ export default function Changes() {
           <Tabs tabs={[{ id: "issues" as View, label: "Issues" }, { id: "pages" as View, label: "Pages", count: d.pages.changed_count }, { id: "url" as View, label: "Single URL history" }]} value={view} onChange={setView} />
           {view === "issues" && <Card padded={false} actions={<div className="flex gap-1">{(["new", "fixed", "unchanged"] as const).map((k) => <Button key={k} size="sm" variant={kind === k ? "primary" : "secondary"} onClick={() => setKind(k)}>{titleCase(k)} ({d.issues[k].count})</Button>)}</div>}>
             <DataTable columns={issueCols} rows={d.issues[kind].items} rowKey={(r: IssueRow) => r.rule_id + r.url} dense empty={<span>Nothing in this group.</span>} />
-            {kind === "fixed" && d.issues.page_removed.count > 0 && <p className="p-3 text-xs text-slate-500">{d.issues.page_removed.count} further issue(s) disappeared only because their page is no longer found; they are not counted as fixed.</p>}</Card>}
+            {kind === "fixed" && d.issues.page_removed.count > 0 && <p className="p-3 text-xs text-fg-muted">{d.issues.page_removed.count} further issue(s) disappeared only because their page is no longer found; they are not counted as fixed.</p>}</Card>}
           {view === "pages" && <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-4"><Stat label="Pages added" value={d.pages.added_count} /><Stat label="Pages removed" value={d.pages.removed_count} /><Stat label="Improved" value={d.pages.improved.length} tone="good" /><Stat label="Deteriorated" value={d.pages.deteriorated.length} tone="bad" /></div>
             <Card padded={false} title="Changed pages"><DataTable dense rows={d.pages.changed} rowKey={(r: any) => r.url} columns={[

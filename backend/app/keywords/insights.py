@@ -163,6 +163,43 @@ def competitor_comparison(competitors: list[dict], rows: dict[str, dict], fetche
     return out
 
 
+def page_key(url: str) -> str:
+    """One competitor page, however the search engine wrote its address: lower-case host without "www.", no fragment, no trailing
+    slash. ``https://www.rival.com/seo/`` and ``https://rival.com/seo`` are the same page; ``/seo/`` and ``/web-design/`` are not."""
+    from urllib.parse import urlsplit
+
+    u = urlsplit((url or "").strip())
+    host = (u.hostname or "").lower().removeprefix("www.")
+    path = re.sub(r"/{2,}", "/", u.path or "/").rstrip("/") or "/"
+    return f"{host}{path}" + (f"?{u.query}" if u.query else "")
+
+
+def group_by_competitor(rows: list[dict]) -> list[dict]:
+    """The page-level comparison rows grouped for the overview: each competitor business once (by its registrable domain, never by a
+    similar name), its service pages under it (each page once, with every search it was seen for and that search's own analysis).
+    The page-level rows themselves are not changed or dropped."""
+    from urllib.parse import urlsplit
+
+    from ..crawler.urls import registrable_domain
+
+    groups: dict[str, dict] = {}
+    for r in rows:
+        dom = registrable_domain(urlsplit(r.get("page") or "").hostname or "") or str(r.get("competitor") or "").lower()
+        g = groups.setdefault(dom, {"competitor": dom, "pages": {}, "searches": set()})
+        pk = page_key(r.get("page") or "")
+        pg = g["pages"].setdefault(pk, {"page": r.get("page"), "topic": r.get("topic"), "coverage": r.get("coverage"), "searches": []})
+        if (pg.get("coverage") or {}).get("words") is None and (r.get("coverage") or {}).get("words") is not None:
+            pg["coverage"] = r["coverage"]  # the fetched analysis, when one of the rows for this page has it
+        pg["searches"].append({k: r.get(k) for k in ("keyword", "position", "intent", "our_page", "our_words", "content_gap", "action", "evidence")})
+        g["searches"].add(r.get("keyword"))
+    out = []
+    for g in groups.values():
+        pages = sorted(g["pages"].values(), key=lambda p: min((s["position"] or 99) for s in p["searches"]))
+        out.append({"competitor": g["competitor"], "pages": pages, "page_count": len(pages), "search_count": len(g["searches"] - {None}),
+                    "best_position": min(((s["position"] or 99) for p in pages for s in p["searches"]), default=None)})
+    return sorted(out, key=lambda g: (g["best_position"] or 99, g["competitor"]))
+
+
 # ----------------------------------------------------------------------------- statistics and provenance
 def key_stats(rows: list[dict], competitors: list[dict], gaps: list[dict]) -> dict:
     kws = [r for r in rows if not r.get("off_topic")]
@@ -410,7 +447,7 @@ def stat_states(report: dict) -> dict:
         out["declining"] = st("unavailable", "Needs Search Console data or Google Ads search history; neither is available for this report.")
     status = cd.get("status")
     if status == "ran":
-        out["competitors_analyzed"] = st("provisional", "Found only by the provisional path (website-detected services); confirm them.") if cd.get("provisional") \
+        out["competitors_analyzed"] = st("provisional", "Found from the services detected on your website, not yet confirmed by you; review the services to confirm them.") if cd.get("provisional") \
             else st("measured", "Verified on each competitor's own website.")
     elif status is None:
         out["competitors_analyzed"] = st("not_run", "This report was made before competitor discovery recorded its status.")

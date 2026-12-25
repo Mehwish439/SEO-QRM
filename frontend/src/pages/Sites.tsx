@@ -53,8 +53,8 @@ function EditSiteModal({ site, onClose, onSaved }: { site: Site; onClose: () => 
           <Field label="URL" hint="The URL cannot be changed. Add a new website instead."><Input value={site.url} disabled readOnly /></Field>
         </div>
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Default crawl configuration</h3>
-          <p className="mb-3 mt-0.5 text-xs text-slate-500 dark:text-slate-400">Used for every new crawl of this website. You can still override it per crawl on the Crawler page.</p>
+          <h3 className="text-sm font-semibold text-fg">Default crawl configuration</h3>
+          <p className="mb-3 mt-0.5 text-xs text-fg-muted">Used for every new crawl of this website. You can still override it per crawl on the Crawler page.</p>
           <CrawlConfigForm value={cfg} onChange={setCfg} advanced />
         </div>
         {save.error && <ErrorBox error={save.error} />}
@@ -85,7 +85,7 @@ export default function Sites() {
   const columns: Column<Site>[] = [
     { key: "name", header: "Website", render: (s) => (
       <div className="flex items-center gap-2">
-        <span className="font-medium text-slate-900 dark:text-slate-100">{s.name}</span>
+        <span className="font-medium text-fg">{s.name}</span>
         {selected?.id === s.id && <Badge tone="blue">selected</Badge>}
         {s.active_crawl && <Link to="/crawler" onClick={() => setSiteId(s.id)}><Badge tone="purple">crawling…</Badge></Link>}
       </div>
@@ -93,12 +93,12 @@ export default function Sites() {
     { key: "url", header: "URL", render: (s) => <div className="max-w-[22rem] truncate"><Url href={s.url} /></div> },
     { key: "score", header: "Site Health", align: "right", render: (s) => {
       const v = headlineOf(s.last_crawl);
-      if (!s.last_crawl) return <span className="text-slate-400">–</span>;
-      if (v === null) return <span className="text-slate-400">{s.last_crawl.health ? "Not available" : "–"}</span>;
-      return <span className="font-semibold" style={{ color: scoreColor(v) }} title={s.last_crawl.health?.label ?? undefined}>{fmtNum(v, 0)}{s.last_crawl.health?.legacy && <span className="ml-1 text-[10px] font-normal text-slate-500">v1</span>}</span>;
+      if (!s.last_crawl) return <span className="text-fg-subtle">–</span>;
+      if (v === null) return <span className="text-fg-subtle">{s.last_crawl.health ? "Not available" : "–"}</span>;
+      return <span className="font-semibold" style={{ color: scoreColor(v) }} title={s.last_crawl.health?.label ?? undefined}>{fmtNum(v, 0)}{s.last_crawl.health?.legacy && <span className="ml-1 text-[10px] font-normal text-fg-muted">v1</span>}</span>;
     } },
     { key: "pages", header: "URLs", align: "right", render: (s) => (s.last_crawl ? fmtInt(s.last_crawl.pages_crawled) : "–") },
-    { key: "crawl", header: "Last crawl", render: (s) => (s.last_crawl ? timeAgo(s.last_crawl.finished_at) : <span className="text-slate-400">never</span>) },
+    { key: "crawl", header: "Last crawl", render: (s) => (s.last_crawl ? timeAgo(s.last_crawl.finished_at) : <span className="text-fg-subtle">never</span>) },
     { key: "actions", header: "", align: "right", render: (s) => (
       <span className="inline-flex items-center gap-1">
         <Button size="sm" disabled={selected?.id === s.id} onClick={() => setSiteId(s.id)}>{selected?.id === s.id ? "Selected" : "Select"}</Button>
@@ -128,8 +128,8 @@ export default function Sites() {
           <Button onClick={() => setDeleting(null)}>Keep website</Button>
           <Button variant="danger" loading={remove.isPending} onClick={() => deleting && remove.mutate(deleting.id)}>Delete website and data</Button>
         </>}>
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          This permanently deletes <span className="font-medium text-slate-900 dark:text-slate-100">{deleting?.url}</span> together with all of its crawl data:
+        <p className="text-sm text-fg-muted">
+          This permanently deletes <span className="font-medium text-fg">{deleting?.url}</span> together with all of its crawl data:
           every crawl, page, issue and link, plus its keywords, backlinks, competitors, monitors and alerts. Any running crawl is cancelled. This cannot be undone.
         </p>
         {remove.error && <div className="mt-3"><ErrorBox error={remove.error} /></div>}

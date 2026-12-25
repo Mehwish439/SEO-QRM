@@ -34,20 +34,20 @@ const SOURCE_LABEL: Record<string, string> = { psi_api: "PageSpeed Insights API"
 
 const ratingTone = (rating: string | null | undefined) => (rating === "good" ? "green" : rating === "needs improvement" ? "amber" : rating === "poor" ? "red" : "gray");
 const ratingText = (rating: string | null | undefined) =>
-  rating === "good" ? "text-emerald-600 dark:text-emerald-400" : rating === "needs improvement" ? "text-amber-600 dark:text-amber-400" : rating === "poor" ? "text-red-600 dark:text-red-400" : "text-slate-900 dark:text-slate-50";
+  rating === "good" ? "text-emerald-600 dark:text-emerald-400" : rating === "needs improvement" ? "text-amber-600 dark:text-amber-400" : rating === "poor" ? "text-red-600 dark:text-red-400" : "text-fg";
 const metricValue = (label: string, value: number | null | undefined) => (value === null || value === undefined ? "–" : label === "CLS" ? value.toFixed(2) : fmtMs(value));
 /** Lighthouse descriptions contain Markdown links and code ticks; show them as plain text. */
 const plain = (s: string | null | undefined) => (s ?? "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/`/g, "");
 
 function MetricTile({ label, value, rating, sub }: { label: string; value: string; rating?: string | null; sub?: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+    <div className="rounded-lg border border-line p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200" title={METRIC_NAME[label]}>{label}</span>
+        <span className="text-xs font-semibold text-fg" title={METRIC_NAME[label]}>{label}</span>
         {rating && <Badge tone={ratingTone(rating)}>{rating}</Badge>}
       </div>
       <div className={`mt-1 text-xl font-semibold tabular-nums ${ratingText(rating)}`}>{value}</div>
-      <div className="mt-0.5 text-xs leading-snug text-slate-500 dark:text-slate-400" title={METRIC_NAME[label]}>{sub ?? METRIC_HELP[label] ?? METRIC_NAME[label] ?? ""}</div>
+      <div className="mt-0.5 text-xs leading-snug text-fg-muted" title={METRIC_NAME[label]}>{sub ?? METRIC_HELP[label] ?? METRIC_NAME[label] ?? ""}</div>
     </div>
   );
 }
@@ -71,11 +71,11 @@ function FieldData({ result }: { result: any }) {
       ) : (
         <div className="space-y-3">
           {!hasPage && <Notice tone="warn">This URL has too little traffic for page-level field data. The values below are for the whole origin (all pages of the site).</Notice>}
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-fg">
             {["LCP", "INP", "CLS"].every((l) => data[l]) ? (
               cwvPass ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Core Web Vitals assessment: <strong>passed</strong></>
                 : <><XCircle className="h-4 w-4 text-red-600" /> Core Web Vitals assessment: <strong>failed</strong></>
-            ) : <span className="text-slate-500 dark:text-slate-400">Not all three Core Web Vitals (LCP, INP, CLS) are available, so no pass/fail assessment is shown.</span>}
+            ) : <span className="text-fg-muted">Not all three Core Web Vitals (LCP, INP, CLS) are available, so no pass/fail assessment is shown.</span>}
             {hasPage && result.field_overall && <Badge tone={result.field_overall === "fast" ? "green" : result.field_overall === "average" ? "amber" : "red"}>overall: {result.field_overall}</Badge>}
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
@@ -99,10 +99,10 @@ function Recommendations({ recs, empty }: { recs: any[]; empty?: string }) {
         const group = recs.filter((r) => (TOPIC_ORDER.includes(r.topic) ? r.topic : "other") === topic);
         return (
           <section key={topic}>
-            <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              {TOPIC_LABEL[topic]} <span className="rounded-full bg-slate-100 px-1.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{group.length}</span>
+            <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+              {TOPIC_LABEL[topic]} <span className="rounded-full bg-surface-3 px-1.5 text-fg-muted">{group.length}</span>
             </h3>
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            <ul className="divide-y divide-line rounded-lg border border-line">
               {group.map((r) => {
                 const expanded = open === r.id;
                 const savings = Object.entries((r.metric_savings ?? {}) as Record<string, number>);
@@ -112,9 +112,9 @@ function Recommendations({ recs, empty }: { recs: any[]; empty?: string }) {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: scoreColor(r.score === null || r.score === undefined ? null : r.score * 100) }} aria-hidden />
-                          <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{plain(r.title)}</span>
+                          <span className="text-sm font-medium text-fg">{plain(r.title)}</span>
                         </div>
-                        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400" title={plain(r.description)}>{plain(r.description)}</p>
+                        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-fg-muted" title={plain(r.description)}>{plain(r.description)}</p>
                       </div>
                       <div className="flex flex-wrap items-center gap-1">
                         {r.savings_ms ? <Badge tone="orange" title="Estimated load-time saving">save ~{fmtMs(r.savings_ms)}</Badge> : null}
@@ -122,7 +122,7 @@ function Recommendations({ recs, empty }: { recs: any[]; empty?: string }) {
                         {!r.savings_ms && !r.savings_bytes && r.display ? <Badge>{r.display}</Badge> : null}
                       </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
                       {(r.expected_impact ?? []).length > 0 && (
                         <span className="flex flex-wrap items-center gap-1">Expected to improve:
                           {savings.length ? savings.map(([m, v]) => <Badge key={m} tone="blue" title={METRIC_NAME[m] ?? m}>{m}{typeof v === "number" ? ` −${m === "CLS" ? v.toFixed(2) : fmtMs(v)}` : ""}</Badge>)
@@ -139,8 +139,8 @@ function Recommendations({ recs, empty }: { recs: any[]; empty?: string }) {
                       <ul className="mt-2 space-y-1 rounded-md bg-slate-50 p-2 text-xs dark:bg-slate-950">
                         {r.items.map((it: any, i: number) => (
                           <li key={i} className="flex flex-wrap items-start justify-between gap-2">
-                            <code className="min-w-0 flex-1 break-all text-slate-700 dark:text-slate-300">{it.item}</code>
-                            <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                            <code className="min-w-0 flex-1 break-all text-fg">{it.item}</code>
+                            <span className="shrink-0 tabular-nums text-fg-muted">
                               {[it.wasted_ms ? `−${fmtMs(it.wasted_ms)}` : null, it.wasted_bytes ? `−${fmtBytes(it.wasted_bytes)}` : null, it.total_bytes ? `${fmtBytes(it.total_bytes)} total` : null].filter(Boolean).join(" · ")}
                             </span>
                           </li>
@@ -173,15 +173,15 @@ function DeviceComparison({ result, history }: { result: any; history: any[] }) 
     <Card title="Mobile and desktop" description="Latest test of this URL on each device. Google mainly uses the mobile version for ranking.">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[420px] text-sm">
-          <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400"><th className="py-1.5 font-medium">Metric</th>
+          <thead><tr className="text-left text-[11px] uppercase tracking-wide text-fg-muted"><th className="py-1.5 font-medium">Metric</th>
             <th className="py-1.5 text-right font-medium">Mobile</th><th className="py-1.5 text-right font-medium">Desktop</th></tr></thead>
           <tbody>{rows.map(([k, label, get, fmt]) => (
-            <tr key={k} className="border-t border-slate-100 dark:border-slate-800"><td className="py-1.5 text-slate-600 dark:text-slate-300">{label}</td>
-              {[m, d].map((r, i) => { const v = r ? get(r) : null; return <td key={i} className="py-1.5 text-right font-medium tabular-nums">{r ? (v === null || v === undefined ? <span className="text-slate-400">Not available</span> : fmt(v)) : <span className="text-xs font-normal text-slate-400">Not tested</span>}</td>; })}</tr>))}
+            <tr key={k} className="border-t border-line"><td className="py-1.5 text-fg-muted">{label}</td>
+              {[m, d].map((r, i) => { const v = r ? get(r) : null; return <td key={i} className="py-1.5 text-right font-medium tabular-nums">{r ? (v === null || v === undefined ? <span className="text-fg-subtle">Not available</span> : fmt(v)) : <span className="text-xs font-normal text-fg-subtle">Not tested</span>}</td>; })}</tr>))}
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{m ? `Mobile tested ${fmtDateTime(m.created_at)}` : "Mobile not tested yet"} · {d ? `desktop tested ${fmtDateTime(d.created_at)}` : "desktop not tested yet"}. Lab values vary between runs.</p>
+      <p className="mt-2 text-xs text-fg-muted">{m ? `Mobile tested ${fmtDateTime(m.created_at)}` : "Mobile not tested yet"} · {d ? `desktop tested ${fmtDateTime(d.created_at)}` : "desktop not tested yet"}. Lab values vary between runs.</p>
     </Card>
   );
 }
@@ -205,7 +205,7 @@ function TestDetails({ result }: { result: any }) {
     <div className="mb-4">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3" data-testid="test-details">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex min-w-0 gap-2"><dt className="shrink-0 text-slate-500 dark:text-slate-400">{k}:</dt><dd className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">{v}</dd></div>
+          <div key={k} className="flex min-w-0 gap-2"><dt className="shrink-0 text-fg-muted">{k}:</dt><dd className="min-w-0 truncate font-medium text-fg">{v}</dd></div>
         ))}
       </dl>
       {mismatch && <div className="mt-2"><Notice tone="warn">Lighthouse reports the {result.form_factor} form factor for this {result.strategy} test.</Notice></div>}
@@ -225,7 +225,7 @@ function Result({ result, history = [] }: { result: any; history?: any[] }) {
           {CATEGORIES.map(([id, label]) => (
             <div key={id} className="flex flex-col items-center gap-2 text-center">
               <ScoreRing score={result.scores?.[id]} size={104} label="/ 100" />
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{label}</span>
+              <span className="text-sm font-medium text-fg">{label}</span>
             </div>
           ))}
         </div>
@@ -297,7 +297,7 @@ export default function PageSpeed() {
   const chart = [...rows].reverse().filter((r) => typeof r.scores?.performance === "number")
     .map((r) => ({ t: fmtDateTime(r.created_at), [r.strategy]: r.scores.performance, url: r.url }));
   const strategies = Array.from(new Set(rows.map((r) => r.strategy as string)));
-  const scoreCell = (v: number | null | undefined) => (v === null || v === undefined ? <span className="text-slate-400">–</span> : <span className="font-medium tabular-nums" style={{ color: scoreColor(v) }}>{v}</span>);
+  const scoreCell = (v: number | null | undefined) => (v === null || v === undefined ? <span className="text-fg-subtle">–</span> : <span className="font-medium tabular-nums" style={{ color: scoreColor(v) }}>{v}</span>);
   const columns: Column<any>[] = [
     { key: "when", header: "Tested", render: (r) => <span className={r.id === selectedId ? "font-semibold text-brand-700 dark:text-brand-300" : ""}>{fmtDateTime(r.created_at)}</span> },
     { key: "url", header: "URL", render: (r) => <span className="block max-w-xs truncate" title={r.url}>{shortUrl(r.url, site?.url)}</span> },
@@ -313,7 +313,7 @@ export default function PageSpeed() {
 
   return (
     <>
-      <PageHeader title="PageSpeed" icon={<Gauge />} description="Lighthouse scores, real-user Core Web Vitals and prioritised fixes for any public URL, on mobile and desktop" />
+      <PageHeader title="PageSpeed" icon={<Gauge />} description="Lighthouse scores, Core Web Vitals and fixes for any public URL" />
 
       {siteId ? <div className="mb-3"><SiteSeoOverview siteId={siteId} /></div> : null}
 
@@ -340,7 +340,7 @@ export default function PageSpeed() {
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" variant="primary" loading={run.isPending} icon={<Gauge className="h-4 w-4" />}>{run.isPending ? "Testing…" : "Run test"}</Button>
               {run.isPending && (
-                <span className="inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300" role="status">
+                <span className="inline-flex items-center gap-2 text-sm text-fg-muted" role="status">
                   <Loader2 className="h-4 w-4 animate-spin" /> Lighthouse is loading and measuring the page. This usually takes 15 to 60 seconds ({elapsed} s).
                 </span>
               )}
@@ -352,14 +352,14 @@ export default function PageSpeed() {
           {status.isLoading ? <Spinner /> : status.error ? <ErrorBox error={status.error} onRetry={() => status.refetch()} /> : (
             <div className="space-y-3 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-700 dark:text-slate-300">PageSpeed Insights API key</span>
+                <span className="text-fg">PageSpeed Insights API key</span>
                 {status.data.psi_key_configured ? <Badge tone="green">configured</Badge> : <Badge tone="amber">not set</Badge>}
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-700 dark:text-slate-300">Local Lighthouse CLI</span>
+                <span className="text-fg">Local Lighthouse CLI</span>
                 {localAvailable ? <Badge tone="green">available</Badge> : <Badge>not installed</Badge>}
               </div>
-              <ul className="list-disc space-y-1 pl-4 text-xs text-slate-500 dark:text-slate-400">
+              <ul className="list-disc space-y-1 pl-4 text-xs text-fg-muted">
                 {(status.data.notes ?? []).map((n: string, i: number) => <li key={i}>{n}</li>)}
               </ul>
               {!status.data.psi_key_configured && <Link to="/settings" className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">Add an API key in Settings</Link>}
@@ -382,12 +382,12 @@ export default function PageSpeed() {
         {history.isLoading ? <Spinner /> : history.error ? <div className="p-4"><ErrorBox error={history.error} onRetry={() => history.refetch()} /></div> : (
           <>
             {chart.length > 1 && (
-              <div className="border-b border-slate-100 p-4 dark:border-slate-800">
-                <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Performance score over time</div>
+              <div className="border-b border-line p-4">
+                <div className="mb-2 text-xs font-medium uppercase tracking-wide text-fg-muted">Performance score over time</div>
                 <div className="h-56" role="img" aria-label="Performance score over time">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chart} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" vertical={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" vertical={false} />
                       <XAxis dataKey="t" tick={axisTick} tickLine={false} axisLine={{ stroke: "#94a3b855" }} minTickGap={40} />
                       <YAxis domain={[0, 100]} tick={axisTick} tickLine={false} axisLine={false} width={36} />
                       <ChartTooltip contentStyle={tooltipStyle} labelStyle={{ color: "#f8fafc" }} itemStyle={{ color: "#f8fafc" }} />

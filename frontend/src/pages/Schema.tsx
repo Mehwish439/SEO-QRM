@@ -31,15 +31,15 @@ function CodeBlock({ code, label }: { code: string; label: string }) {
     }
   };
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+    <div className="overflow-hidden rounded-lg border border-line">
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900/60">
-        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{label}</span>
+        <span className="text-xs font-medium text-fg-muted">{label}</span>
         <div className="flex items-center gap-2">
           {failed && <span className="text-xs text-red-600 dark:text-red-400">Copy blocked by the browser; select the text instead</span>}
           <Button size="sm" variant="ghost" onClick={copy} icon={copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}>{copied ? "Copied" : "Copy"}</Button>
         </div>
       </div>
-      <pre className="max-h-96 overflow-auto bg-white p-3 text-xs leading-relaxed text-slate-800 dark:bg-slate-950 dark:text-slate-200"><code>{code}</code></pre>
+      <pre className="max-h-96 overflow-auto bg-surface-2 p-3 font-mono text-xs leading-relaxed text-fg"><code>{code}</code></pre>
     </div>
   );
 }
@@ -68,16 +68,16 @@ function ValidationResult({ result }: { result: any }) {
         {parseErrors.length > 0 && <Badge tone="red">{parseErrors.length} parse error{parseErrors.length === 1 ? "" : "s"}</Badge>}
       </div>
       <div>
-        <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Types found</div>
+        <div className="mb-1 text-xs font-medium uppercase tracking-wide text-fg-muted">Types found</div>
         {types.length ? <div className="flex flex-wrap gap-1">{types.map((t) => <Badge key={t} tone="blue">{t}</Badge>)}</div>
-          : <p className="text-sm text-slate-500 dark:text-slate-400">No JSON-LD items with an @type were found.</p>}
+          : <p className="text-sm text-fg-muted">No JSON-LD items with an @type were found.</p>}
         {result?.microdata_types?.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">Microdata (not validated): {result.microdata_types.map((t: string) => <Badge key={t}>{t}</Badge>)}</div>
+          <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-fg-muted">Microdata (not validated): {result.microdata_types.map((t: string) => <Badge key={t}>{t}</Badge>)}</div>
         )}
       </div>
       {parseErrors.length > 0 && (
         <div>
-          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Parse errors</div>
+          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-fg-muted">Parse errors</div>
           <ul className="space-y-1">{parseErrors.map((e, i) => <li key={i}><ErrorBox error={e} /></li>)}</ul>
         </div>
       )}
@@ -86,16 +86,16 @@ function ValidationResult({ result }: { result: any }) {
         if (!group.length) return null;
         return (
           <div key={level.id}>
-            <div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              {level.label} <span className="rounded-full bg-slate-100 px-1.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{group.length}</span>
+            <div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-fg-muted">
+              {level.label} <span className="rounded-full bg-surface-3 px-1.5 text-fg-muted">{group.length}</span>
             </div>
-            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">{level.help}</p>
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            <p className="mb-2 text-xs text-fg-muted">{level.help}</p>
+            <ul className="divide-y divide-line rounded-lg border border-line">
               {group.map((f, i) => (
-                <li key={i} className="flex flex-wrap items-start gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-300">
+                <li key={i} className="flex flex-wrap items-start gap-2 px-3 py-2 text-sm text-fg">
                   <Badge tone={level.tone}>{level.id}</Badge>
                   <span className="min-w-0 flex-1 break-words">{f.message}</span>
-                  <code className="text-xs text-slate-400">{f.path}</code>
+                  <code className="text-xs text-fg-subtle">{f.path}</code>
                 </li>
               ))}
             </ul>
@@ -135,7 +135,7 @@ function Overview({ onGenerate }: { onGenerate: (type: string) => void }) {
     { key: "url", header: "URL", render: (p) => <div className="max-w-sm"><Url href={p.url} label={shortUrl(p.url, site?.url)} /></div> },
     {
       key: "types", header: "Types", render: (p) => (
-        !p.types?.length && !p.microdata?.length ? <span className="text-slate-400">none</span> : (
+        !p.types?.length && !p.microdata?.length ? <span className="text-fg-subtle">none</span> : (
           <BadgeList items={p.types ?? []} max={5} tone="blue" label={(t) => t.replace(/^https?:\/\//, "")}
             extra={(p.microdata ?? []).map((t: string) => <Badge key={`m-${t}`} title="Found as microdata">{t}</Badge>)} />
         )
@@ -148,7 +148,7 @@ function Overview({ onGenerate }: { onGenerate: (type: string) => void }) {
         <div className="flex max-w-sm items-center gap-1.5 text-xs" title={p.problems.join("\n")}>
           <span className="line-clamp-2 break-words">{p.problems[0]}</span>{p.problems.length > 1 && <Badge tone="amber">+{p.problems.length - 1}</Badge>}
         </div>
-      ) : <span className="text-slate-400">–</span>,
+      ) : <span className="text-fg-subtle">–</span>,
     },
     {
       key: "recommended", header: "Recommended types", tooltip: "Suggested from URL patterns, depth and headings. Click a type to open its template.", render: (p) => p.recommended?.length ? (
@@ -160,7 +160,7 @@ function Overview({ onGenerate }: { onGenerate: (type: string) => void }) {
             </button>
           ))}
         </div>
-      ) : <span className="text-slate-400">–</span>,
+      ) : <span className="text-fg-subtle">–</span>,
     },
   ];
 
@@ -179,7 +179,7 @@ function Overview({ onGenerate }: { onGenerate: (type: string) => void }) {
           <div style={{ height: Math.max(140, Math.min(types.length, 20) * 20 + 36) }} role="img" aria-label="Schema types by number of pages">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={types.slice(0, 20)} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b833" horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--chart-grid))" horizontal={false} />
                 <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
                 <YAxis type="category" dataKey="type" width={170} interval={0} tick={{ ...axisTick, fontSize: 10 }} tickLine={false} axisLine={{ stroke: "#94a3b855" }} />
                 <ChartTooltip cursor={{ fill: "#94a3b822" }} contentStyle={tooltipStyle} labelStyle={{ color: "#f8fafc" }} itemStyle={{ color: "#f8fafc" }} />
@@ -227,10 +227,10 @@ function Validator() {
     <div className="grid gap-3 lg:grid-cols-2">
       <Card title="Validate structured data" description="Check a live page or paste JSON-LD (with or without the <script> tag)">
         <form onSubmit={submit} className="space-y-3">
-          <div className="inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-slate-700" role="group" aria-label="Input type">
+          <div className="inline-flex rounded-lg border border-line-strong p-0.5" role="group" aria-label="Input type">
             {(["url", "jsonld"] as const).map((m) => (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); run.reset(); }}
-                className={mode === m ? "rounded-md bg-brand-600 px-3 py-1 text-xs font-medium text-white" : "rounded-md px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}>
+                className={mode === m ? "rounded-md bg-brand-600 px-3 py-1 text-xs font-medium text-white" : "rounded-md px-3 py-1 text-xs font-medium text-fg-muted hover:bg-surface-3"}>
                 {m === "url" ? "By URL" : "Paste JSON-LD"}
               </button>
             ))}
@@ -325,8 +325,8 @@ function Generator({ initialType }: { initialType: string | null }) {
             </Select>
           </Field>
           {spec && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Required: <span className="font-medium text-slate-700 dark:text-slate-200">{spec.required.join(", ") || "none"}</span>
+            <p className="text-xs text-fg-muted">
+              Required: <span className="font-medium text-fg">{spec.required.join(", ") || "none"}</span>
               {spec.recommended.length > 0 && <> · Recommended: {spec.recommended.join(", ")}</>}
             </p>
           )}
@@ -344,9 +344,9 @@ function Generator({ initialType }: { initialType: string | null }) {
                 })}
               </div>
               {keys.filter((k) => isPlainObject(template[k]) && !complex.includes(k)).map((key) => (
-                <fieldset key={key} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                  <legend className="px-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    {labelOf(key)}{required(key) ? " *" : ""} <span className="font-normal text-slate-400">{template[key]["@type"]}</span>
+                <fieldset key={key} className="rounded-lg border border-line p-3">
+                  <legend className="px-1 text-xs font-semibold text-fg">
+                    {labelOf(key)}{required(key) ? " *" : ""} <span className="font-normal text-fg-subtle">{template[key]["@type"]}</span>
                   </legend>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {Object.entries(template[key]).filter(([k, v]) => !k.startsWith("@") && typeof v === "string").map(([sub, def]) => (
@@ -359,14 +359,14 @@ function Generator({ initialType }: { initialType: string | null }) {
                 </fieldset>
               ))}
               {complex.length > 0 && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-fg-muted">
                   Nested lists ({complex.map(labelOf).join(", ")}) keep the template's structure. Edit them in the generated JSON-LD after copying.
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" variant="primary" loading={generate.isPending}>Generate markup</Button>
                 <Button type="button" variant="ghost" disabled={!dirty && !generate.data} onClick={() => { setForm({}); generate.reset(); }}>Reset fields</Button>
-                {generate.data && dirty && <span className="text-xs text-slate-500 dark:text-slate-400">Generate again after changing fields.</span>}
+                {generate.data && dirty && <span className="text-xs text-fg-muted">Generate again after changing fields.</span>}
               </div>
               {generate.error ? <ErrorBox error={generate.error} /> : null}
             </>
